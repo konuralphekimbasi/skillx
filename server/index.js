@@ -4,6 +4,8 @@ const mongoose = require('mongoose');
 const dotenv = require('dotenv');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
+const authRoutes = require('./routes/auth'); // Yolun başına ./routes/ geldiğine emin ol!
+app.use('/api/auth', authRoutes);
 
 // Modeller
 const User = require('./models/User');

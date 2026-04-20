@@ -1,73 +1,55 @@
-import React from 'react';
+// src/components/SkillCard.jsx
+import Avatar from './Avatar';
+import StarRating from './StarRating';
 
-// 1. ADIM: onDelete prop'unu buraya ekledik
-const SkillCard = ({ skill, onDelete }) => {
+/**
+ * SkillCard
+ *
+ * Displays a peer's profile summary with their teach/learn tags and action buttons.
+ *
+ * Props:
+ *   user      – full user object (id, name, initials, dept, color, rating, teach[], learn[])
+ *   onMessage – callback when "Message" button is clicked; receives user as argument
+ *   onView    – callback when "View Profile" is clicked; receives user as argument
+ */
+export default function SkillCard({ user, onMessage, onView }) {
   return (
-    <div style={{ 
-      border: '1px solid #ddd', 
-      borderRadius: '12px', 
-      padding: '20px', 
-      width: '280px', 
-      backgroundColor: 'white',
-      boxShadow: '0 4px 12px rgba(0,0,0,0.08)',
-      position: 'relative', // 2. ADIM: Butonun yerini sabitlemek için şart
-      display: 'flex',
-      flexDirection: 'column',
-      justifyContent: 'space-between'
-    }}>
-      
-      {/* 3. ADIM: Çöp Kutusu Butonu */}
-      <button 
-        onClick={() => onDelete(skill._id)}
-        title="Remove from library"
-        style={{
-          position: 'absolute',
-          top: '12px',
-          right: '12px',
-          background: 'none',
-          border: 'none',
-          cursor: 'pointer',
-          fontSize: '18px',
-          padding: '5px',
-          borderRadius: '50%',
-          transition: 'all 0.2s ease'
-        }}
-        onMouseEnter={(e) => e.target.style.backgroundColor = '#fff0f0'}
-        onMouseLeave={(e) => e.target.style.backgroundColor = 'transparent'}
-      >
-        🗑️
-      </button>
-
-      <div>
-        <h3 style={{ margin: '0 0 10px 0', color: '#007bff', fontSize: '1.2rem', paddingRight: '25px' }}>
-          {skill.title}
-        </h3>
-        <p style={{ fontSize: '14px', color: '#555', lineHeight: '1.4', minHeight: '40px' }}>
-          {skill.description}
-        </p>
-      </div>
-      
-      <div style={{ borderTop: '1px solid #eee', paddingTop: '12px', marginTop: '15px' }}>
-        <span style={{ fontSize: '13px', color: '#666' }}>
-          <strong>Instructor:</strong> {skill.owner?.name || 'Academic Member'}
-        </span>
+    <div className="user-card">
+      <div className="user-card-top">
+        <Avatar user={user} size={44} />
+        <div style={{ flex: 1 }}>
+          <div className="user-card-name">{user.name}</div>
+          <div className="user-card-dept">{user.dept}</div>
+        </div>
+        <StarRating rating={user.rating} />
       </div>
 
-      <button style={{ 
-        width: '100%', 
-        marginTop: '15px', 
-        padding: '10px', 
-        backgroundColor: '#28a745', 
-        color: 'white', 
-        border: 'none', 
-        borderRadius: '5px', 
-        cursor: 'pointer',
-        fontWeight: 'bold'
-      }}>
-        View Details
-      </button>
+      <div className="skill-row">
+        <div className="skill-row-label">Teaches</div>
+        <div className="tags">
+          {user.teach.map((s) => (
+            <span key={s} className="tag tag-teach">{s}</span>
+          ))}
+        </div>
+      </div>
+
+      <div className="skill-row">
+        <div className="skill-row-label">Wants to learn</div>
+        <div className="tags">
+          {user.learn.map((s) => (
+            <span key={s} className="tag tag-learn">{s}</span>
+          ))}
+        </div>
+      </div>
+
+      <div className="card-actions">
+        <button className="btn btn-primary" onClick={() => onMessage?.(user)}>
+          💬 Message
+        </button>
+        <button className="btn btn-outline" onClick={() => onView?.(user)}>
+          View Profile
+        </button>
+      </div>
     </div>
   );
-};
-
-export default SkillCard;
+}
