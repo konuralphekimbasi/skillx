@@ -1,67 +1,60 @@
-// backend/routes/auth.js
-// Drop this file into your Express project and mount it in server.js:
-//
-//   const authRoutes = require('./routes/auth');
-//   app.use('/api/auth', authRoutes);
-//
-// Dependencies (already in a typical MERN setup):
-//   npm install express mongoose bcryptjs jsonwebtoken
-
 const express = require('express');
 const bcrypt  = require('bcryptjs');
 const jwt     = require('jsonwebtoken');
-const User    = require('../models/User'); // see User model below
+const User    = require('../models/User');
 
 const router = express.Router();
 
 // ─────────────────────────────────────────────
-// Helper: sign a JWT for a given user document
+// Helper: JWT oluşturma
 // ─────────────────────────────────────────────
 function signToken(user) {
   return jwt.sign(
     { id: user._id, email: user.email },
-    process.env.JWT_SECRET,          // set this in your .env file
+    process.env.JWT_SECRET || "SKILLX_SECRET_KEY", // .env yoksa yedek anahtar
     { expiresIn: '24h' }
   );
 }
 
 // ─────────────────────────────────────────────
 // POST /api/auth/register
-// Body: { name, email, password }
 // ─────────────────────────────────────────────
 router.post('/register', async (req, res) => {
   try {
     const { name, email, password } = req.body;
 
-    // Basic field validation
     if (!name || !email || !password) {
-      return res.status(400).json({ message: 'All fields are required.' });
-    }
-    if (password.length < 8) {
-      return res.status(400).json({ message: 'Password must be at least 8 characters.' });
+      return res.status(400).json({ message: 'Tüm alanlar zorunludur.' });
     }
 
-    // Duplicate email check
+    // --- Okan Üniversitesi Email Kontrolü ---
+    if (!email.toLowerCase().endsWith('@okan.edu.tr')) {
+      return res.status(400).json({ message: 'Sadece @okan.edu.tr uzantılı mailler kabul edilir.' });
+    }
+
+    if (password.length < 8) {
+      return res.status(400).json({ message: 'Şifre en az 8 karakter olmalıdır.' });
+    }
+
     const existing = await User.findOne({ email: email.toLowerCase() });
     if (existing) {
-      return res.status(409).json({ message: 'An account with this email already exists.' });
+      return res.status(409).json({ message: 'Bu email adresi zaten kayıtlı.' });
     }
 
-    // Hash password (salt rounds = 10, matching SRS REQ-3)
-    const passwordHash = await bcrypt.hash(password, 10);
+    // Şifreyi hashle
+    const hashedPassword = await bcrypt.hash(password, 10);
 
-    // Persist new user
+    // Yeni kullanıcıyı kaydet (passwordHash olarak!)
     const newUser = await User.create({
       name,
-      email:        email.toLowerCase(),
-      passwordHash,
+      email: email.toLowerCase(),
+      passwordHash: hashedPassword, 
       skillsTeach:  [],
       skillsLearn:  [],
       rating:       0,
       sessions:     0,
     });
 
-    // Return token + safe user object (never return passwordHash)
     const token = signToken(newUser);
     return res.status(201).json({
       token,
@@ -71,39 +64,36 @@ router.post('/register', async (req, res) => {
         email:    newUser.email,
         teach:    newUser.skillsTeach,
         learn:    newUser.skillsLearn,
-        rating:   newUser.rating,
-        sessions: newUser.sessions,
         initials: name.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase(),
-        color:    'purple',   // default avatar color
+        color:    'purple',
       },
     });
   } catch (err) {
     console.error('[POST /api/auth/register]', err);
-    return res.status(500).json({ message: 'Internal server error.' });
+    return res.status(500).json({ message: 'Sunucu hatası oluştu.' });
   }
 });
 
 // ─────────────────────────────────────────────
 // POST /api/auth/login
-// Body: { email, password }
 // ─────────────────────────────────────────────
 router.post('/login', async (req, res) => {
   try {
     const { email, password } = req.body;
 
     if (!email || !password) {
-      return res.status(400).json({ message: 'Email and password are required.' });
+      return res.status(400).json({ message: 'Email ve şifre gereklidir.' });
     }
 
     const user = await User.findOne({ email: email.toLowerCase() });
     if (!user) {
-      // Use a generic message to avoid user enumeration
-      return res.status(401).json({ message: 'Invalid email or password.' });
+      return res.status(401).json({ message: 'Geçersiz email veya şifre.' });
     }
 
+    // DÜZELTME: user.password yerine user.passwordHash kullanıyoruz
     const isMatch = await bcrypt.compare(password, user.passwordHash);
     if (!isMatch) {
-      return res.status(401).json({ message: 'Invalid email or password.' });
+      return res.status(401).json({ message: 'Geçersiz email veya şifre.' });
     }
 
     const token = signToken(user);
@@ -123,7 +113,7 @@ router.post('/login', async (req, res) => {
     });
   } catch (err) {
     console.error('[POST /api/auth/login]', err);
-    return res.status(500).json({ message: 'Internal server error.' });
+    return res.status(500).json({ message: 'Sunucu hatası oluştu.' });
   }
 });
 

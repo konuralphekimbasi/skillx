@@ -6,69 +6,70 @@ import StarRating from '../components/StarRating';
  * ProfilePage
  *
  * Props:
- *   user         – the user object to display (either logged-in user OR a peer)
- *   isOwnProfile – boolean; true = editable, false = read-only peer view
- *   reviews      – array of { from, rating, text }
- *   onToast      – (message: string) => void
- *   onSave       – ({ teach, learn }) => void  (only called when isOwnProfile)
- *   onBack       – () => void | null  — if provided, shows a back button (peer view)
+ *   user         – user object to display (own or peer)
+ *   isOwnProfile – true = editable, false = read-only peer view
+ *   reviews      – [{ from, rating, text }]
+ *   onToast      – (msg) => void
+ *   onSave       – ({ teach, learn }) => void  ← now calls PATCH in App.jsx (Feature 3)
+ *   onBack       – () => void | null
  */
 export default function ProfilePage({
   user,
   isOwnProfile = true,
-  reviews = [],
+  reviews      = [],
   onToast,
   onSave,
   onBack,
 }) {
-  // Re-initialise local skill state whenever the displayed user changes
-  const [skills, setSkills] = useState({
-    teach: [...(user?.teach ?? [])],
-    learn: [...(user?.learn ?? [])],
-  });
+  const [skills,   setSkills]   = useState({ teach: [], learn: [] });
   const [newSkill, setNewSkill] = useState('');
   const [mode,     setMode]     = useState('teach');
+  const [saving,   setSaving]   = useState(false);
 
+  // Re-sync whenever the displayed user changes
   useEffect(() => {
     setSkills({
-      teach: [...(user?.teach ?? [])],
-      learn: [...(user?.learn ?? [])],
+      teach : [...(user?.teach ?? user?.skillsTeach ?? [])],
+      learn : [...(user?.learn ?? user?.skillsLearn ?? [])],
     });
     setNewSkill('');
     setMode('teach');
   }, [user]);
 
-  function addSkill() {
+  async function addSkill() {
     const trimmed = newSkill.trim();
     if (!trimmed) return;
     const updated = { ...skills, [mode]: [...skills[mode], trimmed] };
     setSkills(updated);
     setNewSkill('');
-    onSave?.(updated);
+    setSaving(true);
+    await onSave?.(updated);   // Feature 3 — PATCH handled in App
+    setSaving(false);
     onToast?.(`Added "${trimmed}" to your ${mode} list!`);
   }
 
-  function removeSkill(type, skill) {
+  async function removeSkill(type, skill) {
     const updated = { ...skills, [type]: skills[type].filter((s) => s !== skill) };
     setSkills(updated);
-    onSave?.(updated);
+    setSaving(true);
+    await onSave?.(updated);   // Feature 3 — PATCH handled in App
+    setSaving(false);
   }
 
   if (!user) return null;
 
-  // Pick a color for the avatar background — fall back to 'purple'
   const avatarColor = user.color ?? 'purple';
   const colorMap = {
-    purple: { bg: 'var(--accent-bg2)', color: 'var(--accent2)' },
-    green:  { bg: 'var(--green-bg)',   color: 'var(--green)'   },
-    amber:  { bg: 'var(--amber-bg)',   color: 'var(--amber)'   },
-    coral:  { bg: 'var(--coral-bg)',   color: 'var(--coral)'   },
+    purple : { bg: 'var(--accent-bg2)', color: 'var(--accent2)' },
+    green  : { bg: 'var(--green-bg)',   color: 'var(--green)'   },
+    amber  : { bg: 'var(--amber-bg)',   color: 'var(--amber)'   },
+    coral  : { bg: 'var(--coral-bg)',   color: 'var(--coral)'   },
   };
   const avatarStyle = colorMap[avatarColor] ?? colorMap.purple;
 
   return (
     <div className="content">
-      {/* Back button shown when viewing a peer's profile */}
+      {/* Back button */}
       {onBack && (
         <button
           onClick={onBack}
@@ -79,39 +80,34 @@ export default function ProfilePage({
         </button>
       )}
 
-      {/* Read-only banner shown on peer profiles */}
+      {/* Peer-view banner */}
       {!isOwnProfile && (
         <div style={{
-          background: 'var(--accent-bg)',
-          border: '1px solid rgba(124,110,245,0.2)',
-          borderRadius: 'var(--radius-sm)',
-          padding: '10px 16px',
-          fontSize: 13,
-          color: 'var(--accent2)',
-          marginBottom: 20,
-          display: 'flex',
-          alignItems: 'center',
-          gap: 8,
+          background    : 'var(--accent-bg)',
+          border        : '1px solid rgba(124,110,245,0.2)',
+          borderRadius  : 'var(--radius-sm)',
+          padding       : '10px 16px',
+          fontSize      : 13,
+          color         : 'var(--accent2)',
+          marginBottom  : 20,
+          display       : 'flex',
+          alignItems    : 'center',
+          gap           : 8,
         }}>
           <span>◉</span>
-          You are viewing <strong>{user.name}</strong>'s profile.
-          Skills are read-only.
+          You are viewing <strong>{user.name}</strong>'s profile. Skills are read-only.
         </div>
       )}
 
       <div className="profile-layout">
-        {/* ── Left: profile card ── */}
+        {/* ── Left card ── */}
         <div>
           <div className="profile-card">
             <div className="profile-banner" />
             <div className="profile-info">
               <div
                 className="profile-avatar"
-                style={{
-                  background: avatarStyle.bg,
-                  color: avatarStyle.color,
-                  border: '3px solid var(--surface)',
-                }}
+                style={{ background: avatarStyle.bg, color: avatarStyle.color, border: '3px solid var(--surface)' }}
               >
                 {user.initials ?? user.name?.charAt(0) ?? '?'}
               </div>
@@ -139,7 +135,7 @@ export default function ProfilePage({
                 </div>
               </div>
 
-              {/* Skills — click to remove only when viewing own profile */}
+              {/* Skills */}
               <div className="skill-section">
                 <div className="skill-section-title">Teaches</div>
                 <div className="tags" style={{ marginBottom: 12 }}>
@@ -176,19 +172,25 @@ export default function ProfilePage({
                     <span style={{ fontSize: 12, color: 'var(--text3)' }}>None listed</span>
                   )}
                 </div>
+
+                {/* Feature 3 — saving indicator */}
+                {isOwnProfile && saving && (
+                  <div style={{ fontSize: 11, color: 'var(--text3)', marginTop: 8 }}>
+                    Saving…
+                  </div>
+                )}
               </div>
             </div>
           </div>
         </div>
 
-        {/* ── Right: add skill (own profile) OR reviews (peer profile) ── */}
+        {/* ── Right panel ── */}
         <div>
           {isOwnProfile && (
             <>
               <div className="section-header">
                 <div className="section-title">Add a Skill</div>
               </div>
-
               <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 'var(--radius)', padding: 20, marginBottom: 24 }}>
                 <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
                   <button
@@ -206,7 +208,6 @@ export default function ProfilePage({
                     + Learn
                   </button>
                 </div>
-
                 <div style={{ display: 'flex', gap: 8 }}>
                   <input
                     className="form-input"
@@ -219,8 +220,9 @@ export default function ProfilePage({
                     className="btn btn-primary"
                     onClick={addSkill}
                     style={{ padding: '10px 18px', whiteSpace: 'nowrap' }}
+                    disabled={saving}
                   >
-                    Add
+                    {saving ? '…' : 'Add'}
                   </button>
                 </div>
               </div>
