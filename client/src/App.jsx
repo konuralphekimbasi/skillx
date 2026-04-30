@@ -13,7 +13,9 @@ import Toast        from './components/Toast';
 
 import { NAV, USERS } from './data/mockData';
 
-// Axios instance — attaches JWT to every request automatically
+// ── Axios instance ────────────────────────────────────────────────────────────
+// Intercept every request and attach the JWT from localStorage automatically.
+// This is why individual callers never need to set Authorization headers manually.
 const api = axios.create({ baseURL: 'http://localhost:5000' });
 api.interceptors.request.use((cfg) => {
   const token = localStorage.getItem('token');
@@ -34,65 +36,111 @@ export default function App() {
   const [skills,        setSkills]        = useState([]);
   const [page,          setPage]          = useState('dashboard');
   const [toast,         setToast]         = useState(null);
-  // Feature 1 — search
   const [search,        setSearch]        = useState('');
-  // Feature 2 — dynamic peer profile
   const [selectedUser,  setSelectedUser]  = useState(null);
-  // Features 4 & 5 — conversations managed in App so badge stays current
   const [conversations, setConversations] = useState([]);
-  // Feature 3 — messages managed in App so they survive page switches
   const [messages,      setMessages]      = useState({});
-  // Feature 5 — which conversation to open when switching to Messages
   const [activeConvId,  setActiveConvId]  = useState(null);
 
-  // ── bootstrap ──────────────────────────────────────────────────────────────
+  // ── Bootstrap ─────────────────────────────────────────────────────────────
+  // On every page load:
+  //   1. Read userId from localStorage (fast, no flash)
+  //   2. Hit GET /api/users/:id to pull the freshest document from MongoDB
+  //   3. Replace stale localStorage with the live data
+  //   4. Fetch conversations in parallel
+  // If the API is unreachable we fall back to the cached localStorage value.
   useEffect(() => {
-    const saved = localStorage.getItem('user');
-    if (saved) {
-      const u = JSON.parse(saved);
-      setUser(u);
-      fetchSkills();
-      fetchConversations(u._id ?? u.id);
-    }
-  }, []);
+    const bootstrap = async () => {
+      const savedRaw = localStorage.getItem('user');
+      const token    = localStorage.getItem('token');
+      if (!savedRaw || !token) return;
 
-  // ── data fetchers ──────────────────────────────────────────────────────────
+      const saved  = JSON.parse(savedRaw);
+      const userId = saved._id ?? saved.id;
+
+      try {
+        // FIX: was /api/users/:id but messages.js was mounted at /api/messages
+        // so the actual URL was /api/messages/users/:id  → 404.
+        // Now messages.js is mounted at /api → correct URL is /api/users/:id
+        const { data: freshUser } = await api.get(`/api/users/${userId}`);
+
+        // Normalise: keep both naming conventions so ProfilePage works
+        // whether it reads user.teach or user.skillsTeach
+        const normalised = normaliseUser(freshUser);
+        setUser(normalised);
+        localStorage.setItem('user', JSON.stringify(normalised));
+      } catch (err) {
+        console.error('Bootstrap user fetch failed, using cached data:', err.message);
+        setUser(normaliseUser(saved));
+      }
+
+      // Run these in parallel — neither blocks the other
+      fetchSkills();
+      fetchConversations(userId);
+    };
+
+    bootstrap();
+  }, []);                            // empty deps → runs once on mount only
+
+  // ── Helpers ───────────────────────────────────────────────────────────────
+
+  // Ensures the user object always has BOTH field name conventions:
+  //   teach  / learn          ← what ProfilePage / SkillCard read
+  //   skillsTeach / skillsLearn ← what the DB stores
+  function normaliseUser(u) {
+    if (!u) return u;
+    return {
+      ...u,
+      id          : u._id ?? u.id,
+      teach       : u.teach       ?? u.skillsTeach ?? [],
+      learn       : u.learn       ?? u.skillsLearn ?? [],
+      skillsTeach : u.skillsTeach ?? u.teach       ?? [],
+      skillsLearn : u.skillsLearn ?? u.learn       ?? [],
+    };
+  }
+
+  // ── Data fetchers ─────────────────────────────────────────────────────────
   const fetchSkills = async () => {
     try {
       const { data } = await api.get('/api/skills');
       setSkills(data);
     } catch (err) {
-      console.error('fetchSkills:', err);
+      console.error('fetchSkills:', err.message);
     }
   };
 
   const fetchConversations = useCallback(async (userId) => {
     try {
+      // FIX: was /api/conversations/:userId but registered as
+      // /api/messages/conversations/:userId → 404.
+      // Now resolves correctly to /api/conversations/:userId.
       const { data } = await api.get(`/api/conversations/${userId}`);
       setConversations(data);
     } catch (err) {
-      // Fallback to mock data when backend isn't ready yet
-      const { CONVERSATIONS, MESSAGES } = await import('./data/mockData');
-      setConversations(CONVERSATIONS);
-      setMessages(MESSAGES);
+      console.error('fetchConversations failed:', err.message);
+      // No fallback to mockData — show empty list; user can start new convs
     }
   }, []);
 
   const fetchMessages = useCallback(async (convId) => {
+    if (!convId || String(convId).startsWith('temp_')) return;
     try {
+      // FIX: was registered as /api/messages/messages/:id (double segment) → 404.
+      // Now correctly /api/messages/:id.
       const { data } = await api.get(`/api/messages/${convId}`);
       setMessages((prev) => ({ ...prev, [convId]: data }));
     } catch (err) {
-      console.error('fetchMessages:', err);
+      console.error('fetchMessages:', err.message);
     }
   }, []);
 
-  // ── helpers ────────────────────────────────────────────────────────────────
+  // ── Toast ─────────────────────────────────────────────────────────────────
   const showToast = (msg) => {
     setToast(msg);
     setTimeout(() => setToast(null), 3000);
   };
 
+  // ── Auth ──────────────────────────────────────────────────────────────────
   const handleLogout = () => {
     localStorage.removeItem('token');
     localStorage.removeItem('user');
@@ -100,39 +148,47 @@ export default function App() {
     window.location.reload();
   };
 
-  // Feature 2 — view any peer's profile
+  // ── Navigation ────────────────────────────────────────────────────────────
   const handleViewProfile = (peerUser) => {
     setSelectedUser(peerUser);
     setPage('profile');
   };
 
-  // Clear selectedUser when leaving the profile page
   const handleNavigate = (pageId) => {
     if (pageId !== 'profile') setSelectedUser(null);
     setPage(pageId);
   };
 
-  // Feature 3 — persist skills to DB via PATCH
+  // ── Skills persistence (PATCH) ────────────────────────────────────────────
+  // FIX 1 — was hitting /api/users/:id/skills but that registered as
+  //         /api/messages/users/:id/skills → 404.
+  //         Now resolves to /api/users/:id/skills correctly.
+  //
+  // FIX 2 — duplicate route in messages.js (lines 175 & 223) removed.
+  //         Only the version with the ownership check survives.
+  //
+  // FIX 3 — response is normalised so both teach/skillsTeach stay in sync.
   const handleSaveSkills = async (updated) => {
     if (!user) return;
     const userId = user._id ?? user.id;
+
     try {
       const { data } = await api.patch(`/api/users/${userId}/skills`, {
-        skillsTeach: updated.teach,
-        skillsLearn: updated.learn,
+        skillsTeach : updated.teach,   // DB field name
+        skillsLearn : updated.learn,   // DB field name
       });
-      // Keep localStorage in sync so the page title etc. stay accurate
-      const updatedUser = { ...user, teach: data.skillsTeach, learn: data.skillsLearn };
+      // data is the raw Mongoose document: { skillsTeach, skillsLearn, ... }
+      const updatedUser = normaliseUser(data);
       setUser(updatedUser);
       localStorage.setItem('user', JSON.stringify(updatedUser));
       showToast('Skills saved!');
     } catch (err) {
-      console.error('handleSaveSkills:', err);
-      showToast('Could not save skills — changes are local only.');
+      console.error('handleSaveSkills:', err.message);
+      showToast('Could not save — changes are local only.');
     }
   };
 
-  // Feature 3 — persist a sent message to DB
+  // ── Messaging ─────────────────────────────────────────────────────────────
   const handleSendMessage = async (convId, text) => {
     const userId = user?._id ?? user?.id;
     const newMsg = {
@@ -148,50 +204,76 @@ export default function App() {
       ...prev,
       [convId]: [...(prev[convId] ?? []), newMsg],
     }));
-
-    // Update conversation preview
     setConversations((prev) =>
-      prev.map((c) =>
-        c.id === convId ? { ...c, lastMessage: text, time: 'Just now', unread: false } : c
-      )
+      prev.map((c) => c.id === convId ? { ...c, lastMessage: text, time: 'Just now', unread: false } : c)
     );
 
     try {
-      await api.post('/api/messages', {
+      // FIX: was registered as /api/messages/messages → 404.
+      // Now correctly /api/messages.
+      const { data: saved } = await api.post('/api/messages', {
         conversationId : convId,
         senderId       : userId,
         text,
       });
+
+      // If the conversation was temporary, replace the temp_ key with the real DB id
+      if (String(convId).startsWith('temp_') && saved.conversationId) {
+        const realId = String(saved.conversationId);
+        setMessages((prev) => {
+          const msgs = prev[convId] ?? [];
+          const next = { ...prev, [realId]: msgs };
+          delete next[convId];
+          return next;
+        });
+        setConversations((prev) =>
+          prev.map((c) => c.id === convId ? { ...c, id: realId, isTemp: false } : c)
+        );
+        setActiveConvId(realId);
+      }
     } catch (err) {
-      console.error('handleSendMessage persist:', err);
+      console.error('handleSendMessage persist:', err.message);
     }
   };
 
-  // Feature 4 — mark conversation as read (clears badge)
   const handleMarkRead = (convId) => {
+    // 1. KORUMA: Eğer ID 'temp_' ile başlıyorsa, DB'de karşılığı yoktur. 
+  // İsteği göndermeden burada durdur.
+  if (convId.toString().startsWith('temp_')) {
     setConversations((prev) =>
       prev.map((c) => (c.id === convId ? { ...c, unread: false } : c))
     );
-    // Best-effort DB update
+    return; // Backend'e gitme, sadece ekranda (state) okundu yap.
+  }
+
+  // 2. Eğer gerçek bir MongoDB ID'si ise normal akışa devam et
+  setConversations((prev) =>
+    prev.map((c) => (c.id === convId ? { ...c, unread: false } : c))
+  );
+
+  api.patch(`/api/conversations/${convId}/read`).catch((err) => {
+    console.error("Mark read error:", err);
+  });
+    setConversations((prev) =>
+      prev.map((c) => c.id === convId ? { ...c, unread: false } : c)
+    );
+    // FIX: was /api/conversations/:id/read → registered as
+    // /api/messages/conversations/:id/read → 404.
+    // Now resolves correctly.
     api.patch(`/api/conversations/${convId}/read`).catch(() => {});
   };
 
-  // Feature 5 — "Message" button on a SkillCard
   const handleMessageUser = (peerUser) => {
     const peerId = peerUser._id ?? peerUser.id;
-
-    // Check if conversation already exists
-    let conv = conversations.find((c) => {
-      const cUserId = c.userId ?? c.peerId;
-      return String(cUserId) === String(peerId);
-    });
+    let conv = conversations.find((c) =>
+      String(c.userId ?? c.peerId) === String(peerId)
+    );
 
     if (!conv) {
-      // Create a temporary conversation object (persisted when first message is sent)
       conv = {
         id          : `temp_${peerId}`,
         userId      : peerId,
-        peerUser,                        // carry full object so MessagesPage can render it
+        peerUser,
         lastMessage : 'Start a conversation…',
         time        : 'now',
         unread      : false,
@@ -205,21 +287,18 @@ export default function App() {
     setPage('messages');
   };
 
-  // ── derived state ──────────────────────────────────────────────────────────
-
-  // Feature 1 — filter users by the topbar search term
+  // ── Derived state ─────────────────────────────────────────────────────────
   const combinedUsers = [...skills, ...USERS].filter((u) => {
     if (!search.trim()) return true;
     const q = search.toLowerCase();
     return (
       u.name?.toLowerCase().includes(q) ||
       u.dept?.toLowerCase().includes(q) ||
-      u.teach?.some((s) => s.toLowerCase().includes(q)) ||
-      u.learn?.some((s) => s.toLowerCase().includes(q))
+      (u.teach ?? u.skillsTeach ?? []).some((s) => s.toLowerCase().includes(q)) ||
+      (u.learn ?? u.skillsLearn ?? []).some((s) => s.toLowerCase().includes(q))
     );
   });
 
-  // Feature 4 — badge count driven by actual unread state
   const unreadCount = conversations.filter((c) => c.unread).length;
 
   const pageTitle =
@@ -227,36 +306,20 @@ export default function App() {
       ? `${selectedUser.name}'s Profile`
       : PAGE_TITLES[page];
 
-  // ── render ─────────────────────────────────────────────────────────────────
+  // ── Page renderer ─────────────────────────────────────────────────────────
   const renderPage = () => {
     if (!user) return null;
-
     switch (page) {
       case 'dashboard':
-        return (
-          <Dashboard
-            users={combinedUsers}
-            onNavigate={handleNavigate}
-            onMessage={handleMessageUser}
-            onViewProfile={handleViewProfile}
-          />
-        );
-
+        return <Dashboard users={combinedUsers} onNavigate={handleNavigate} onMessage={handleMessageUser} onViewProfile={handleViewProfile} />;
       case 'search':
-        return (
-          <SearchPage
-            users={combinedUsers}
-            onMessage={handleMessageUser}
-            onViewProfile={handleViewProfile}
-          />
-        );
-
+        return <SearchPage users={combinedUsers} onMessage={handleMessageUser} onViewProfile={handleViewProfile} />;
       case 'messages':
         return (
           <MessagesPage
             conversations={conversations}
             messages={messages}
-            users={[...skills, ...USERS]}   // unfiltered — need all users for chat
+            users={[...skills, ...USERS]}
             currentUser={user}
             initialActiveId={activeConvId}
             onSendMessage={handleSendMessage}
@@ -265,7 +328,6 @@ export default function App() {
             onFetchMessages={fetchMessages}
           />
         );
-
       case 'profile':
         return (
           <ProfilePage
@@ -276,33 +338,18 @@ export default function App() {
             onBack={selectedUser ? () => setPage('search') : null}
           />
         );
-
       case 'admin':
-        return (
-          <AdminPage
-            users={[]}
-            allUsers={[...skills, ...USERS]}
-            onToast={showToast}
-          />
-        );
-
+        return <AdminPage users={[]} allUsers={[...skills, ...USERS]} onToast={showToast} />;
       default:
-        return (
-          <Dashboard
-            users={combinedUsers}
-            onNavigate={handleNavigate}
-            onMessage={handleMessageUser}
-            onViewProfile={handleViewProfile}
-          />
-        );
+        return <Dashboard users={combinedUsers} onNavigate={handleNavigate} onMessage={handleMessageUser} onViewProfile={handleViewProfile} />;
     }
   };
 
+  // ── JSX ───────────────────────────────────────────────────────────────────
   return (
     <div className="app">
       {user ? (
         <>
-          {/* ── SIDEBAR ── */}
           <div className="sidebar">
             <div className="logo-area">
               <div className="logo" onClick={() => handleNavigate('dashboard')}>
@@ -322,7 +369,6 @@ export default function App() {
                 >
                   <span style={{ fontSize: 16 }}>{item.icon}</span>
                   <span>{item.label}</span>
-                  {/* Feature 4 — dynamic badge */}
                   {item.id === 'messages' && unreadCount > 0 && (
                     <span className="nav-badge">{unreadCount}</span>
                   )}
@@ -347,37 +393,28 @@ export default function App() {
               onClick={() => { setSelectedUser(null); setPage('profile'); }}
             >
               <Avatar
-                user={{ initials: user.name?.charAt(0) ?? 'K', color: 'purple' }}
+                user={{ initials: user.name?.charAt(0) ?? 'K', color: user.avatarColor || 'purple' }}
                 size={36}
               />
               <div className="user-info">
                 <div className="name">{user.name}</div>
-                <div className="dept">{user.dept ?? 'Software Student'}</div>
+                <div className="dept">{user.dept || 'Software Student'}</div>
               </div>
               <button
                 onClick={(e) => { e.stopPropagation(); handleLogout(); }}
-                style={{
-                  marginLeft : 'auto',
-                  background : 'none',
-                  border     : 'none',
-                  color      : 'var(--text3)',
-                  cursor     : 'pointer',
-                  fontSize   : '12px',
-                }}
+                style={{ marginLeft: 'auto', background: 'none', border: 'none', color: 'var(--text3)', cursor: 'pointer', fontSize: '12px' }}
               >
                 Logout
               </button>
             </div>
           </div>
 
-          {/* ── MAIN ── */}
           <div className="main">
             <div className="topbar">
               <div className="page-title">{pageTitle}</div>
               {page !== 'messages' && (
                 <div className="search-bar">
                   <span className="search-icon">🔍</span>
-                  {/* Feature 1 — search input feeds combinedUsers filter above */}
                   <input
                     placeholder="Search skills, users…"
                     value={search}
@@ -386,15 +423,19 @@ export default function App() {
                 </div>
               )}
             </div>
-            <div style={{ flex: 1, overflowY: 'auto' }}>
-              {renderPage()}
-            </div>
+            <div style={{ flex: 1, overflowY: 'auto' }}>{renderPage()}</div>
           </div>
         </>
       ) : (
-        <Login onLoginSuccess={(u) => { setUser(u); fetchSkills(); fetchConversations(u._id ?? u.id); }} />
+        <Login
+          onLoginSuccess={(u) => {
+            const normalised = normaliseUser(u);
+            setUser(normalised);
+            fetchSkills();
+            fetchConversations(normalised._id ?? normalised.id);
+          }}
+        />
       )}
-
       {toast && <Toast msg={toast} onClose={() => setToast(null)} />}
     </div>
   );

@@ -6,11 +6,14 @@ import StarRating from '../components/StarRating';
  * ProfilePage
  *
  * Props:
- *   user         – user object to display (own or peer)
+ *   user         – user object (own or peer). May have either
+ *                  teach/learn (frontend) or skillsTeach/skillsLearn (DB).
+ *                  App.jsx normalises this via normaliseUser(), but we
+ *                  defensively handle both here too.
  *   isOwnProfile – true = editable, false = read-only peer view
  *   reviews      – [{ from, rating, text }]
- *   onToast      – (msg) => void
- *   onSave       – ({ teach, learn }) => void  ← now calls PATCH in App.jsx (Feature 3)
+ *   onToast      – (msg: string) => void
+ *   onSave       – async ({ teach, learn }) => void  — PATCH handled in App
  *   onBack       – () => void | null
  */
 export default function ProfilePage({
@@ -26,11 +29,12 @@ export default function ProfilePage({
   const [mode,     setMode]     = useState('teach');
   const [saving,   setSaving]   = useState(false);
 
-  // Re-sync whenever the displayed user changes
+  // Re-sync local skill state whenever the displayed user changes.
+  // Handles both naming conventions: teach (frontend) and skillsTeach (DB).
   useEffect(() => {
     setSkills({
-      teach : [...(user?.teach ?? user?.skillsTeach ?? [])],
-      learn : [...(user?.learn ?? user?.skillsLearn ?? [])],
+      teach : user?.teach ?? user?.skillsTeach ?? [],
+      learn : user?.learn ?? user?.skillsLearn ?? [],
     });
     setNewSkill('');
     setMode('teach');
@@ -43,22 +47,28 @@ export default function ProfilePage({
     setSkills(updated);
     setNewSkill('');
     setSaving(true);
-    await onSave?.(updated);   // Feature 3 — PATCH handled in App
-    setSaving(false);
-    onToast?.(`Added "${trimmed}" to your ${mode} list!`);
+    try {
+      await onSave?.(updated);
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function removeSkill(type, skill) {
     const updated = { ...skills, [type]: skills[type].filter((s) => s !== skill) };
     setSkills(updated);
     setSaving(true);
-    await onSave?.(updated);   // Feature 3 — PATCH handled in App
-    setSaving(false);
+    try {
+      await onSave?.(updated);
+    } finally {
+      setSaving(false);
+    }
   }
 
   if (!user) return null;
 
-  const avatarColor = user.color ?? 'purple';
+  // Avatar colour: DB stores avatarColor, mock data stores color
+  const avatarColor = user.avatarColor ?? user.color ?? 'purple';
   const colorMap = {
     purple : { bg: 'var(--accent-bg2)', color: 'var(--accent2)' },
     green  : { bg: 'var(--green-bg)',   color: 'var(--green)'   },
@@ -69,7 +79,8 @@ export default function ProfilePage({
 
   return (
     <div className="content">
-      {/* Back button */}
+
+      {/* Back button — only shown when viewing a peer's profile */}
       {onBack && (
         <button
           onClick={onBack}
@@ -80,19 +91,19 @@ export default function ProfilePage({
         </button>
       )}
 
-      {/* Peer-view banner */}
+      {/* Read-only banner — peer view */}
       {!isOwnProfile && (
         <div style={{
-          background    : 'var(--accent-bg)',
-          border        : '1px solid rgba(124,110,245,0.2)',
-          borderRadius  : 'var(--radius-sm)',
-          padding       : '10px 16px',
-          fontSize      : 13,
-          color         : 'var(--accent2)',
-          marginBottom  : 20,
-          display       : 'flex',
-          alignItems    : 'center',
-          gap           : 8,
+          background   : 'var(--accent-bg)',
+          border       : '1px solid rgba(124,110,245,0.2)',
+          borderRadius : 'var(--radius-sm)',
+          padding      : '10px 16px',
+          fontSize     : 13,
+          color        : 'var(--accent2)',
+          marginBottom : 20,
+          display      : 'flex',
+          alignItems   : 'center',
+          gap          : 8,
         }}>
           <span>◉</span>
           You are viewing <strong>{user.name}</strong>'s profile. Skills are read-only.
@@ -100,11 +111,14 @@ export default function ProfilePage({
       )}
 
       <div className="profile-layout">
+
         {/* ── Left card ── */}
         <div>
           <div className="profile-card">
             <div className="profile-banner" />
             <div className="profile-info">
+
+              {/* Avatar */}
               <div
                 className="profile-avatar"
                 style={{ background: avatarStyle.bg, color: avatarStyle.color, border: '3px solid var(--surface)' }}
@@ -116,6 +130,7 @@ export default function ProfilePage({
               <div className="profile-dept">{user.dept}</div>
               {user.bio && <div className="profile-bio">{user.bio}</div>}
 
+              {/* Stats */}
               <div className="profile-stats">
                 <div className="profile-stat">
                   <div className="profile-stat-num">
@@ -139,44 +154,43 @@ export default function ProfilePage({
               <div className="skill-section">
                 <div className="skill-section-title">Teaches</div>
                 <div className="tags" style={{ marginBottom: 12 }}>
-                  {skills.teach.map((s) => (
-                    <span
-                      key={s}
-                      className="tag tag-teach"
-                      style={{ cursor: isOwnProfile ? 'pointer' : 'default' }}
-                      onClick={() => isOwnProfile && removeSkill('teach', s)}
-                      title={isOwnProfile ? 'Click to remove' : undefined}
-                    >
-                      {s}{isOwnProfile ? ' ×' : ''}
-                    </span>
-                  ))}
-                  {skills.teach.length === 0 && (
-                    <span style={{ fontSize: 12, color: 'var(--text3)' }}>None listed</span>
-                  )}
+                  {skills.teach.length === 0
+                    ? <span style={{ fontSize: 12, color: 'var(--text3)' }}>None listed</span>
+                    : skills.teach.map((s) => (
+                        <span
+                          key={s}
+                          className="tag tag-teach"
+                          style={{ cursor: isOwnProfile ? 'pointer' : 'default' }}
+                          onClick={() => isOwnProfile && removeSkill('teach', s)}
+                          title={isOwnProfile ? 'Click to remove' : undefined}
+                        >
+                          {s}{isOwnProfile ? ' ×' : ''}
+                        </span>
+                      ))
+                  }
                 </div>
 
                 <div className="skill-section-title">Wants to learn</div>
                 <div className="tags">
-                  {skills.learn.map((s) => (
-                    <span
-                      key={s}
-                      className="tag tag-learn"
-                      style={{ cursor: isOwnProfile ? 'pointer' : 'default' }}
-                      onClick={() => isOwnProfile && removeSkill('learn', s)}
-                      title={isOwnProfile ? 'Click to remove' : undefined}
-                    >
-                      {s}{isOwnProfile ? ' ×' : ''}
-                    </span>
-                  ))}
-                  {skills.learn.length === 0 && (
-                    <span style={{ fontSize: 12, color: 'var(--text3)' }}>None listed</span>
-                  )}
+                  {skills.learn.length === 0
+                    ? <span style={{ fontSize: 12, color: 'var(--text3)' }}>None listed</span>
+                    : skills.learn.map((s) => (
+                        <span
+                          key={s}
+                          className="tag tag-learn"
+                          style={{ cursor: isOwnProfile ? 'pointer' : 'default' }}
+                          onClick={() => isOwnProfile && removeSkill('learn', s)}
+                          title={isOwnProfile ? 'Click to remove' : undefined}
+                        >
+                          {s}{isOwnProfile ? ' ×' : ''}
+                        </span>
+                      ))
+                  }
                 </div>
 
-                {/* Feature 3 — saving indicator */}
                 {isOwnProfile && saving && (
                   <div style={{ fontSize: 11, color: 'var(--text3)', marginTop: 8 }}>
-                    Saving…
+                    Saving to database…
                   </div>
                 )}
               </div>
