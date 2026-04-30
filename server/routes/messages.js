@@ -1,14 +1,15 @@
-// server/routes/messages.js
+// server/routes/messages.js  (updated — adds PATCH /api/users/:id/profile)
 //
 // Mounted in index.js as:  app.use('/api', messageRoutes)
 //
-// Resolved public URLs:
-//   GET    /api/users/:id                    – fetch fresh user data on mount
+// All resolved public URLs:
+//   GET    /api/users/:id                    – fetch fresh user data
 //   PATCH  /api/users/:id/skills             – update skillsTeach / skillsLearn
+//   PATCH  /api/users/:id/profile            – update bio + dept  [NEW — Task 2]
 //   GET    /api/conversations/:userId        – list conversations
-//   GET    /api/messages/:conversationId     – fetch messages for a conversation
+//   GET    /api/messages/:conversationId     – fetch messages
 //   POST   /api/messages                     – send a message
-//   PATCH  /api/conversations/:id/read       – mark conversation as read
+//   PATCH  /api/conversations/:id/read       – mark as read
 
 const express        = require('express');
 const Conversation   = require('../models/Conversation');
@@ -20,8 +21,6 @@ const router = express.Router();
 
 // ─────────────────────────────────────────────────────────────────────────────
 // GET /api/users/:id
-// Fetches the latest user document from MongoDB (minus passwordHash).
-// Called by App.jsx on bootstrap so stale localStorage is never used.
 // ─────────────────────────────────────────────────────────────────────────────
 router.get('/users/:id', authMiddleware, async (req, res) => {
   try {
@@ -37,20 +36,14 @@ router.get('/users/:id', authMiddleware, async (req, res) => {
 // ─────────────────────────────────────────────────────────────────────────────
 // PATCH /api/users/:id/skills
 // Body: { skillsTeach: string[], skillsLearn: string[] }
-//
-// Security: authMiddleware verifies JWT, then we confirm req.user.id matches
-// the :id param so users can only edit their own skills.
-// Returns the full updated user object (no passwordHash).
 // ─────────────────────────────────────────────────────────────────────────────
 router.patch('/users/:id/skills', authMiddleware, async (req, res) => {
   try {
-    // Ownership check — only the account owner may update skills
     if (req.user.id !== req.params.id) {
       return res.status(403).json({ message: 'Forbidden: you can only edit your own profile.' });
     }
 
     const { skillsTeach, skillsLearn } = req.body;
-
     if (!Array.isArray(skillsTeach) || !Array.isArray(skillsLearn)) {
       return res.status(400).json({ message: 'skillsTeach and skillsLearn must be arrays.' });
     }
@@ -58,11 +51,10 @@ router.patch('/users/:id/skills', authMiddleware, async (req, res) => {
     const updated = await User.findByIdAndUpdate(
       req.params.id,
       { $set: { skillsTeach, skillsLearn } },
-      { new: true }                          // return the updated document
+      { new: true }
     ).select('-passwordHash');
 
     if (!updated) return res.status(404).json({ message: 'User not found.' });
-
     return res.json(updated);
   } catch (err) {
     console.error('[PATCH /api/users/:id/skills]', err);
@@ -71,15 +63,51 @@ router.patch('/users/:id/skills', authMiddleware, async (req, res) => {
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
+// PATCH /api/users/:id/profile                              [NEW — Task 2]
+// Body: { bio?: string, dept?: string }
+//
+// Allows users to update their bio and department.
+// Ownership check: only the account owner can update their own profile.
+// Strips unknown fields — only bio and dept are accepted.
+// ─────────────────────────────────────────────────────────────────────────────
+router.patch('/users/:id/profile', authMiddleware, async (req, res) => {
+  try {
+    // Ownership check
+    if (req.user.id !== req.params.id) {
+      return res.status(403).json({ message: 'Forbidden: you can only edit your own profile.' });
+    }
+
+    const { bio, dept } = req.body;
+
+    // Build the update object with only provided fields
+    const updateFields = {};
+    if (bio  !== undefined) updateFields.bio  = String(bio).trim();
+    if (dept !== undefined) updateFields.dept = String(dept).trim();
+
+    if (Object.keys(updateFields).length === 0) {
+      return res.status(400).json({ message: 'Provide at least one of: bio, dept.' });
+    }
+
+    const updated = await User.findByIdAndUpdate(
+      req.params.id,
+      { $set: updateFields },
+      { new: true }
+    ).select('-passwordHash');
+
+    if (!updated) return res.status(404).json({ message: 'User not found.' });
+    return res.json(updated);
+  } catch (err) {
+    console.error('[PATCH /api/users/:id/profile]', err);
+    return res.status(500).json({ message: 'Server error.' });
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
 // GET /api/conversations/:userId
-// Returns all conversations the user participates in, newest first.
-// Each item is shaped to match what the frontend expects:
-//   { id, userId (= peer's _id), lastMessage, time, unread }
 // ─────────────────────────────────────────────────────────────────────────────
 router.get('/conversations/:userId', authMiddleware, async (req, res) => {
   try {
     const { userId } = req.params;
-
     const convs = await Conversation
       .find({ participants: userId })
       .sort({ lastMessageAt: -1 })
@@ -105,7 +133,6 @@ router.get('/conversations/:userId', authMiddleware, async (req, res) => {
 
 // ─────────────────────────────────────────────────────────────────────────────
 // GET /api/messages/:conversationId
-// Returns all messages in a conversation, oldest first.
 // ─────────────────────────────────────────────────────────────────────────────
 router.get('/messages/:conversationId', authMiddleware, async (req, res) => {
   try {
@@ -131,30 +158,18 @@ router.get('/messages/:conversationId', authMiddleware, async (req, res) => {
 
 // ─────────────────────────────────────────────────────────────────────────────
 // POST /api/messages
-// Body: { conversationId, senderId, text }
-//
-// If conversationId starts with "temp_<peerId>", the conversation doesn't
-// exist in the DB yet.  We create it here on first message, then return
-// the real _id so the frontend can replace the temp key.
 // ─────────────────────────────────────────────────────────────────────────────
 router.post('/messages', authMiddleware, async (req, res) => {
   try {
     let { conversationId, senderId, text } = req.body;
-
     if (!text?.trim()) {
       return res.status(400).json({ message: 'Message text is required.' });
     }
 
     let conv;
-
     if (String(conversationId).startsWith('temp_')) {
       const peerId = String(conversationId).replace('temp_', '');
-
-      // Reuse an existing conversation if it was created in a previous session
-      conv = await Conversation.findOne({
-        participants: { $all: [senderId, peerId] },
-      });
-
+      conv = await Conversation.findOne({ participants: { $all: [senderId, peerId] } });
       if (!conv) {
         conv = await Conversation.create({
           participants  : [senderId, peerId],
@@ -163,16 +178,13 @@ router.post('/messages', authMiddleware, async (req, res) => {
           unreadBy      : [peerId],
         });
       }
-
       conversationId = conv._id;
     } else {
       conv = await Conversation.findById(conversationId);
       if (!conv) return res.status(404).json({ message: 'Conversation not found.' });
     }
 
-    const msg = await Message.create({ conversationId, senderId, text: text.trim() });
-
-    // Mark message as unread for all other participants
+    const msg    = await Message.create({ conversationId, senderId, text: text.trim() });
     const others = conv.participants.filter((p) => String(p) !== String(senderId));
     await Conversation.findByIdAndUpdate(conversationId, {
       lastMessage   : text.trim(),
@@ -182,7 +194,7 @@ router.post('/messages', authMiddleware, async (req, res) => {
 
     return res.status(201).json({
       id             : msg._id,
-      conversationId : conv._id,   // real ID — frontend replaces temp_ key with this
+      conversationId : conv._id,
       from           : senderId,
       senderId,
       text           : msg.text,
@@ -196,7 +208,6 @@ router.post('/messages', authMiddleware, async (req, res) => {
 
 // ─────────────────────────────────────────────────────────────────────────────
 // PATCH /api/conversations/:id/read
-// Removes the current user from the unreadBy array → clears the badge.
 // ─────────────────────────────────────────────────────────────────────────────
 router.patch('/conversations/:id/read', authMiddleware, async (req, res) => {
   try {

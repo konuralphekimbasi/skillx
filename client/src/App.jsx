@@ -13,9 +13,6 @@ import Toast        from './components/Toast';
 
 import { NAV, USERS } from './data/mockData';
 
-// ── Axios instance ────────────────────────────────────────────────────────────
-// Intercept every request and attach the JWT from localStorage automatically.
-// This is why individual callers never need to set Authorization headers manually.
 const api = axios.create({ baseURL: 'http://localhost:5000' });
 api.interceptors.request.use((cfg) => {
   const token = localStorage.getItem('token');
@@ -41,14 +38,10 @@ export default function App() {
   const [conversations, setConversations] = useState([]);
   const [messages,      setMessages]      = useState({});
   const [activeConvId,  setActiveConvId]  = useState(null);
+  // Task 3 — live review lists keyed by userId so ProfilePage stays current
+  const [reviewsMap,    setReviewsMap]    = useState({});
 
   // ── Bootstrap ─────────────────────────────────────────────────────────────
-  // On every page load:
-  //   1. Read userId from localStorage (fast, no flash)
-  //   2. Hit GET /api/users/:id to pull the freshest document from MongoDB
-  //   3. Replace stale localStorage with the live data
-  //   4. Fetch conversations in parallel
-  // If the API is unreachable we fall back to the cached localStorage value.
   useEffect(() => {
     const bootstrap = async () => {
       const savedRaw = localStorage.getItem('user');
@@ -59,13 +52,7 @@ export default function App() {
       const userId = saved._id ?? saved.id;
 
       try {
-        // FIX: was /api/users/:id but messages.js was mounted at /api/messages
-        // so the actual URL was /api/messages/users/:id  → 404.
-        // Now messages.js is mounted at /api → correct URL is /api/users/:id
         const { data: freshUser } = await api.get(`/api/users/${userId}`);
-
-        // Normalise: keep both naming conventions so ProfilePage works
-        // whether it reads user.teach or user.skillsTeach
         const normalised = normaliseUser(freshUser);
         setUser(normalised);
         localStorage.setItem('user', JSON.stringify(normalised));
@@ -74,19 +61,13 @@ export default function App() {
         setUser(normaliseUser(saved));
       }
 
-      // Run these in parallel — neither blocks the other
       fetchSkills();
       fetchConversations(userId);
     };
-
     bootstrap();
-  }, []);                            // empty deps → runs once on mount only
+  }, []);
 
   // ── Helpers ───────────────────────────────────────────────────────────────
-
-  // Ensures the user object always has BOTH field name conventions:
-  //   teach  / learn          ← what ProfilePage / SkillCard read
-  //   skillsTeach / skillsLearn ← what the DB stores
   function normaliseUser(u) {
     if (!u) return u;
     return {
@@ -111,26 +92,31 @@ export default function App() {
 
   const fetchConversations = useCallback(async (userId) => {
     try {
-      // FIX: was /api/conversations/:userId but registered as
-      // /api/messages/conversations/:userId → 404.
-      // Now resolves correctly to /api/conversations/:userId.
       const { data } = await api.get(`/api/conversations/${userId}`);
       setConversations(data);
     } catch (err) {
       console.error('fetchConversations failed:', err.message);
-      // No fallback to mockData — show empty list; user can start new convs
     }
   }, []);
 
   const fetchMessages = useCallback(async (convId) => {
     if (!convId || String(convId).startsWith('temp_')) return;
     try {
-      // FIX: was registered as /api/messages/messages/:id (double segment) → 404.
-      // Now correctly /api/messages/:id.
       const { data } = await api.get(`/api/messages/${convId}`);
       setMessages((prev) => ({ ...prev, [convId]: data }));
     } catch (err) {
       console.error('fetchMessages:', err.message);
+    }
+  }, []);
+
+  // Task 3 — fetch reviews for a user (called when profile opens)
+  const fetchReviews = useCallback(async (userId) => {
+    if (!userId) return;
+    try {
+      const { data } = await api.get(`/api/reviews/${userId}`);
+      setReviewsMap((prev) => ({ ...prev, [String(userId)]: data }));
+    } catch (err) {
+      console.error('fetchReviews:', err.message);
     }
   }, []);
 
@@ -152,6 +138,8 @@ export default function App() {
   const handleViewProfile = (peerUser) => {
     setSelectedUser(peerUser);
     setPage('profile');
+    // Pre-fetch that peer's reviews
+    fetchReviews(peerUser._id ?? peerUser.id);
   };
 
   const handleNavigate = (pageId) => {
@@ -159,25 +147,15 @@ export default function App() {
     setPage(pageId);
   };
 
-  // ── Skills persistence (PATCH) ────────────────────────────────────────────
-  // FIX 1 — was hitting /api/users/:id/skills but that registered as
-  //         /api/messages/users/:id/skills → 404.
-  //         Now resolves to /api/users/:id/skills correctly.
-  //
-  // FIX 2 — duplicate route in messages.js (lines 175 & 223) removed.
-  //         Only the version with the ownership check survives.
-  //
-  // FIX 3 — response is normalised so both teach/skillsTeach stay in sync.
+  // ── Skills persistence ────────────────────────────────────────────────────
   const handleSaveSkills = async (updated) => {
     if (!user) return;
     const userId = user._id ?? user.id;
-
     try {
       const { data } = await api.patch(`/api/users/${userId}/skills`, {
-        skillsTeach : updated.teach,   // DB field name
-        skillsLearn : updated.learn,   // DB field name
+        skillsTeach : updated.teach,
+        skillsLearn : updated.learn,
       });
-      // data is the raw Mongoose document: { skillsTeach, skillsLearn, ... }
       const updatedUser = normaliseUser(data);
       setUser(updatedUser);
       localStorage.setItem('user', JSON.stringify(updatedUser));
@@ -185,6 +163,42 @@ export default function App() {
     } catch (err) {
       console.error('handleSaveSkills:', err.message);
       showToast('Could not save — changes are local only.');
+    }
+  };
+
+  // Task 2 — persist bio + dept via PATCH /api/users/:id/profile
+  const handleSaveProfile = async (updated) => {
+    if (!user) return;
+    const userId = user._id ?? user.id;
+    try {
+      const { data } = await api.patch(`/api/users/${userId}/profile`, {
+        bio  : updated.bio,
+        dept : updated.dept,
+      });
+      const updatedUser = normaliseUser(data);
+      setUser(updatedUser);
+      localStorage.setItem('user', JSON.stringify(updatedUser));
+      showToast('Profile updated!');
+    } catch (err) {
+      console.error('handleSaveProfile:', err.message);
+      showToast('Could not save profile — try again.');
+    }
+  };
+
+  // Task 3 — submit a review for a peer
+  const handleSubmitReview = async ({ targetUserId, rating, comment }) => {
+    const reviewerId = user?._id ?? user?.id;
+    try {
+      const { data } = await api.post('/api/reviews', { reviewerId, targetUserId, rating, comment });
+      // data = { review, updatedRating }
+      // Refresh the review list for that user
+      await fetchReviews(targetUserId);
+      showToast('Review submitted!');
+      return data;
+    } catch (err) {
+      const msg = err.response?.data?.message ?? 'Could not submit review.';
+      showToast(msg);
+      throw err;
     }
   };
 
@@ -199,25 +213,18 @@ export default function App() {
       time     : new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     };
 
-    // Optimistic update
-    setMessages((prev) => ({
-      ...prev,
-      [convId]: [...(prev[convId] ?? []), newMsg],
-    }));
+    setMessages((prev) => ({ ...prev, [convId]: [...(prev[convId] ?? []), newMsg] }));
     setConversations((prev) =>
       prev.map((c) => c.id === convId ? { ...c, lastMessage: text, time: 'Just now', unread: false } : c)
     );
 
     try {
-      // FIX: was registered as /api/messages/messages → 404.
-      // Now correctly /api/messages.
       const { data: saved } = await api.post('/api/messages', {
         conversationId : convId,
         senderId       : userId,
         text,
       });
 
-      // If the conversation was temporary, replace the temp_ key with the real DB id
       if (String(convId).startsWith('temp_') && saved.conversationId) {
         const realId = String(saved.conversationId);
         setMessages((prev) => {
@@ -236,30 +243,18 @@ export default function App() {
     }
   };
 
+  // Task 1 — guard: skip the API call if the ID is still a temp_ string
   const handleMarkRead = (convId) => {
-    // 1. KORUMA: Eğer ID 'temp_' ile başlıyorsa, DB'de karşılığı yoktur. 
-  // İsteği göndermeden burada durdur.
-  if (convId.toString().startsWith('temp_')) {
-    setConversations((prev) =>
-      prev.map((c) => (c.id === convId ? { ...c, unread: false } : c))
-    );
-    return; // Backend'e gitme, sadece ekranda (state) okundu yap.
-  }
-
-  // 2. Eğer gerçek bir MongoDB ID'si ise normal akışa devam et
-  setConversations((prev) =>
-    prev.map((c) => (c.id === convId ? { ...c, unread: false } : c))
-  );
-
-  api.patch(`/api/conversations/${convId}/read`).catch((err) => {
-    console.error("Mark read error:", err);
-  });
+    // Always update local state so the badge clears immediately
     setConversations((prev) =>
       prev.map((c) => c.id === convId ? { ...c, unread: false } : c)
     );
-    // FIX: was /api/conversations/:id/read → registered as
-    // /api/messages/conversations/:id/read → 404.
-    // Now resolves correctly.
+
+    // GUARD: temp_ IDs are not valid MongoDB ObjectIds — sending them to
+    // Mongoose's findByIdAndUpdate causes a CastError → 500.
+    // The conversation isn't persisted yet, so there's nothing to mark in the DB.
+    if (String(convId).startsWith('temp_')) return;
+
     api.patch(`/api/conversations/${convId}/read`).catch(() => {});
   };
 
@@ -328,16 +323,24 @@ export default function App() {
             onFetchMessages={fetchMessages}
           />
         );
-      case 'profile':
+      case 'profile': {
+        const profileUser  = selectedUser ?? user;
+        const profileId    = String(profileUser?._id ?? profileUser?.id ?? '');
+        const profileReviews = reviewsMap[profileId] ?? [];
         return (
           <ProfilePage
-            user={selectedUser ?? user}
+            user={profileUser}
             isOwnProfile={!selectedUser}
+            reviews={profileReviews}
+            currentUserId={String(user?._id ?? user?.id)}
             onToast={showToast}
             onSave={handleSaveSkills}
-            onBack={selectedUser ? () => setPage('search') : null}
+            onSaveProfile={handleSaveProfile}
+            onSubmitReview={handleSubmitReview}
+            onBack={selectedUser ? () => { setSelectedUser(null); setPage('search'); } : null}
           />
         );
+      }
       case 'admin':
         return <AdminPage users={[]} allUsers={[...skills, ...USERS]} onToast={showToast} />;
       default:
@@ -388,14 +391,8 @@ export default function App() {
               ))}
             </div>
 
-            <div
-              className="sidebar-user"
-              onClick={() => { setSelectedUser(null); setPage('profile'); }}
-            >
-              <Avatar
-                user={{ initials: user.name?.charAt(0) ?? 'K', color: user.avatarColor || 'purple' }}
-                size={36}
-              />
+            <div className="sidebar-user" onClick={() => { setSelectedUser(null); setPage('profile'); fetchReviews(user?._id ?? user?.id); }}>
+              <Avatar user={{ initials: user.name?.charAt(0) ?? 'K', color: user.avatarColor || 'purple' }} size={36} />
               <div className="user-info">
                 <div className="name">{user.name}</div>
                 <div className="dept">{user.dept || 'Software Student'}</div>
