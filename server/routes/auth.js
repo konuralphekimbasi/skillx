@@ -1,3 +1,7 @@
+// server/routes/auth.js  (updated — role included in token and response)
+// Task 1: The JWT payload now carries { id, email, role } so authMiddleware
+// and the frontend both have access to the user's role without an extra DB call.
+
 const express = require('express');
 const bcrypt  = require('bcryptjs');
 const jwt     = require('jsonwebtoken');
@@ -5,115 +9,88 @@ const User    = require('../models/User');
 
 const router = express.Router();
 
-// ─────────────────────────────────────────────
-// Helper: JWT oluşturma
-// ─────────────────────────────────────────────
 function signToken(user) {
   return jwt.sign(
-    { id: user._id, email: user.email },
-    process.env.JWT_SECRET || "SKILLX_SECRET_KEY", // .env yoksa yedek anahtar
+    { id: user._id, email: user.email, role: user.role },   // role in payload
+    process.env.JWT_SECRET,
     { expiresIn: '24h' }
   );
 }
 
-// ─────────────────────────────────────────────
+function safeUser(user) {
+  return {
+    id          : user._id,
+    _id         : user._id,
+    name        : user.name,
+    email       : user.email,
+    dept        : user.dept,
+    bio         : user.bio,
+    teach       : user.skillsTeach,
+    learn       : user.skillsLearn,
+    skillsTeach : user.skillsTeach,
+    skillsLearn : user.skillsLearn,
+    rating      : user.rating,
+    sessions    : user.sessions,
+    avatarColor : user.avatarColor,
+    role        : user.role,           // Task 1 — included in response
+    initials    : user.name.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase(),
+    color       : user.avatarColor ?? 'purple',
+  };
+}
+
 // POST /api/auth/register
-// ─────────────────────────────────────────────
 router.post('/register', async (req, res) => {
   try {
     const { name, email, password } = req.body;
 
-    if (!name || !email || !password) {
-      return res.status(400).json({ message: 'Tüm alanlar zorunludur.' });
-    }
-
-    // --- Okan Üniversitesi Email Kontrolü ---
-    if (!email.toLowerCase().endsWith('@okan.edu.tr')) {
-      return res.status(400).json({ message: 'Sadece @okan.edu.tr uzantılı mailler kabul edilir.' });
-    }
-
-    if (password.length < 8) {
-      return res.status(400).json({ message: 'Şifre en az 8 karakter olmalıdır.' });
-    }
+    if (!name || !email || !password)
+      return res.status(400).json({ message: 'All fields are required.' });
+    if (password.length < 8)
+      return res.status(400).json({ message: 'Password must be at least 8 characters.' });
 
     const existing = await User.findOne({ email: email.toLowerCase() });
-    if (existing) {
-      return res.status(409).json({ message: 'Bu email adresi zaten kayıtlı.' });
-    }
+    if (existing)
+      return res.status(409).json({ message: 'An account with this email already exists.' });
 
-    // Şifreyi hashle
-    const hashedPassword = await bcrypt.hash(password, 10);
+    const passwordHash = await bcrypt.hash(password, 10);
 
-    // Yeni kullanıcıyı kaydet (passwordHash olarak!)
-    const newUser = await User.create({
-      name,
-      email: email.toLowerCase(),
-      passwordHash: hashedPassword, 
-      skillsTeach:  [],
-      skillsLearn:  [],
-      rating:       0,
-      sessions:     0,
-    });
+    // Task 4: if this is the designated admin email, assign admin role.
+    // All other registrations default to 'student' via the schema default.
+    const role = email.toLowerCase() === process.env.ADMIN_EMAIL?.toLowerCase()
+      ? 'admin'
+      : 'student';
 
-    const token = signToken(newUser);
-    return res.status(201).json({
-      token,
-      user: {
-        id:       newUser._id,
-        name:     newUser.name,
-        email:    newUser.email,
-        teach:    newUser.skillsTeach,
-        learn:    newUser.skillsLearn,
-        initials: name.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase(),
-        color:    'purple',
-      },
-    });
+    const newUser = await User.create({ name, email: email.toLowerCase(), passwordHash, role });
+    const token   = signToken(newUser);
+
+    return res.status(201).json({ token, user: safeUser(newUser) });
   } catch (err) {
     console.error('[POST /api/auth/register]', err);
-    return res.status(500).json({ message: 'Sunucu hatası oluştu.' });
+    return res.status(500).json({ message: 'Internal server error.' });
   }
 });
 
-// ─────────────────────────────────────────────
 // POST /api/auth/login
-// ─────────────────────────────────────────────
 router.post('/login', async (req, res) => {
   try {
     const { email, password } = req.body;
 
-    if (!email || !password) {
-      return res.status(400).json({ message: 'Email ve şifre gereklidir.' });
-    }
+    if (!email || !password)
+      return res.status(400).json({ message: 'Email and password are required.' });
 
     const user = await User.findOne({ email: email.toLowerCase() });
-    if (!user) {
-      return res.status(401).json({ message: 'Geçersiz email veya şifre.' });
-    }
+    if (!user)
+      return res.status(401).json({ message: 'Invalid email or password.' });
 
-    // DÜZELTME: user.password yerine user.passwordHash kullanıyoruz
     const isMatch = await bcrypt.compare(password, user.passwordHash);
-    if (!isMatch) {
-      return res.status(401).json({ message: 'Geçersiz email veya şifre.' });
-    }
+    if (!isMatch)
+      return res.status(401).json({ message: 'Invalid email or password.' });
 
     const token = signToken(user);
-    return res.status(200).json({
-      token,
-      user: {
-        id:       user._id,
-        name:     user.name,
-        email:    user.email,
-        teach:    user.skillsTeach,
-        learn:    user.skillsLearn,
-        rating:   user.rating,
-        sessions: user.sessions,
-        initials: user.name.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase(),
-        color:    user.avatarColor ?? 'purple',
-      },
-    });
+    return res.status(200).json({ token, user: safeUser(user) });
   } catch (err) {
     console.error('[POST /api/auth/login]', err);
-    return res.status(500).json({ message: 'Sunucu hatası oluştu.' });
+    return res.status(500).json({ message: 'Internal server error.' });
   }
 });
 

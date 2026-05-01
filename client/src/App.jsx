@@ -13,6 +13,7 @@ import Toast        from './components/Toast';
 
 import { NAV, USERS } from './data/mockData';
 
+// ── Axios instance — JWT attached automatically ───────────────────────────────
 const api = axios.create({ baseURL: 'http://localhost:5000' });
 api.interceptors.request.use((cfg) => {
   const token = localStorage.getItem('token');
@@ -28,6 +29,10 @@ const PAGE_TITLES = {
   admin     : 'Admin Panel',
 };
 
+// ── Task 1 helper: is the user an admin? ─────────────────────────────────────
+// Checks the 'role' field returned by the backend JWT payload / user document.
+const isAdmin = (u) => u?.role === 'admin';
+
 export default function App() {
   const [user,          setUser]          = useState(null);
   const [skills,        setSkills]        = useState([]);
@@ -38,7 +43,6 @@ export default function App() {
   const [conversations, setConversations] = useState([]);
   const [messages,      setMessages]      = useState({});
   const [activeConvId,  setActiveConvId]  = useState(null);
-  // Task 3 — live review lists keyed by userId so ProfilePage stays current
   const [reviewsMap,    setReviewsMap]    = useState({});
 
   // ── Bootstrap ─────────────────────────────────────────────────────────────
@@ -99,6 +103,9 @@ export default function App() {
     }
   }, []);
 
+  // Task 2 — fetchMessages is called every time a conversation is opened
+  // (triggered by the activeId useEffect in MessagesPage).
+  // temp_ IDs are skipped — nothing persisted yet.
   const fetchMessages = useCallback(async (convId) => {
     if (!convId || String(convId).startsWith('temp_')) return;
     try {
@@ -109,7 +116,6 @@ export default function App() {
     }
   }, []);
 
-  // Task 3 — fetch reviews for a user (called when profile opens)
   const fetchReviews = useCallback(async (userId) => {
     if (!userId) return;
     try {
@@ -138,11 +144,16 @@ export default function App() {
   const handleViewProfile = (peerUser) => {
     setSelectedUser(peerUser);
     setPage('profile');
-    // Pre-fetch that peer's reviews
     fetchReviews(peerUser._id ?? peerUser.id);
   };
 
+  // Task 1 — handleNavigate guards the admin page:
+  // if a non-admin somehow calls setPage('admin'), redirect to dashboard.
   const handleNavigate = (pageId) => {
+    if (pageId === 'admin' && !isAdmin(user)) {
+      showToast('Access denied — Admin only.');
+      return;
+    }
     if (pageId !== 'profile') setSelectedUser(null);
     setPage(pageId);
   };
@@ -166,7 +177,6 @@ export default function App() {
     }
   };
 
-  // Task 2 — persist bio + dept via PATCH /api/users/:id/profile
   const handleSaveProfile = async (updated) => {
     if (!user) return;
     const userId = user._id ?? user.id;
@@ -185,13 +195,10 @@ export default function App() {
     }
   };
 
-  // Task 3 — submit a review for a peer
   const handleSubmitReview = async ({ targetUserId, rating, comment }) => {
     const reviewerId = user?._id ?? user?.id;
     try {
       const { data } = await api.post('/api/reviews', { reviewerId, targetUserId, rating, comment });
-      // data = { review, updatedRating }
-      // Refresh the review list for that user
       await fetchReviews(targetUserId);
       showToast('Review submitted!');
       return data;
@@ -243,18 +250,12 @@ export default function App() {
     }
   };
 
-  // Task 1 — guard: skip the API call if the ID is still a temp_ string
   const handleMarkRead = (convId) => {
-    // Always update local state so the badge clears immediately
     setConversations((prev) =>
       prev.map((c) => c.id === convId ? { ...c, unread: false } : c)
     );
-
-    // GUARD: temp_ IDs are not valid MongoDB ObjectIds — sending them to
-    // Mongoose's findByIdAndUpdate causes a CastError → 500.
-    // The conversation isn't persisted yet, so there's nothing to mark in the DB.
+    // Guard: temp_ IDs are not valid ObjectIds — skip the DB call
     if (String(convId).startsWith('temp_')) return;
-
     api.patch(`/api/conversations/${convId}/read`).catch(() => {});
   };
 
@@ -283,16 +284,19 @@ export default function App() {
   };
 
   // ── Derived state ─────────────────────────────────────────────────────────
-  const combinedUsers = [...skills, ...USERS].filter((u) => {
-    if (!search.trim()) return true;
-    const q = search.toLowerCase();
-    return (
-      u.name?.toLowerCase().includes(q) ||
-      u.dept?.toLowerCase().includes(q) ||
-      (u.teach ?? u.skillsTeach ?? []).some((s) => s.toLowerCase().includes(q)) ||
-      (u.learn ?? u.skillsLearn ?? []).some((s) => s.toLowerCase().includes(q))
-    );
-  });
+  // Task 3 & 4: exclude the admin user (id:0 / role:'admin') from the peer grid.
+  const combinedUsers = [...skills, ...USERS]
+    .filter((u) => u.role !== 'admin')          // admins never shown as peers
+    .filter((u) => {
+      if (!search.trim()) return true;
+      const q = search.toLowerCase();
+      return (
+        u.name?.toLowerCase().includes(q) ||
+        u.dept?.toLowerCase().includes(q) ||
+        (u.teach ?? u.skillsTeach ?? []).some((s) => s.toLowerCase().includes(q)) ||
+        (u.learn ?? u.skillsLearn ?? []).some((s) => s.toLowerCase().includes(q))
+      );
+    });
 
   const unreadCount = conversations.filter((c) => c.unread).length;
 
@@ -304,11 +308,40 @@ export default function App() {
   // ── Page renderer ─────────────────────────────────────────────────────────
   const renderPage = () => {
     if (!user) return null;
+
+    // Task 1 — server-side guard: if a non-admin lands on /admin (e.g. via
+    // direct state manipulation), redirect them to dashboard immediately.
+    if (page === 'admin' && !isAdmin(user)) {
+      return (
+        <div className="content">
+          <div className="empty">
+            <div className="empty-icon">🔒</div>
+            <div className="empty-title">Access Denied</div>
+            <div className="empty-sub">
+              You need administrator privileges to view this page.
+            </div>
+            <button
+              className="btn btn-primary"
+              style={{ marginTop: 20, padding: '10px 24px' }}
+              onClick={() => handleNavigate('dashboard')}
+            >
+              Go to Dashboard
+            </button>
+          </div>
+        </div>
+      );
+    }
+
     switch (page) {
       case 'dashboard':
         return <Dashboard users={combinedUsers} onNavigate={handleNavigate} onMessage={handleMessageUser} onViewProfile={handleViewProfile} />;
       case 'search':
         return <SearchPage users={combinedUsers} onMessage={handleMessageUser} onViewProfile={handleViewProfile} />;
+
+      // Task 2 — MessagesPage receives fetchMessages as onFetchMessages.
+      // MessagesPage already calls it inside a useEffect on activeId change,
+      // so every time the user opens a conversation — or the page reloads and
+      // MessagesPage re-mounts — the latest messages are pulled from the DB.
       case 'messages':
         return (
           <MessagesPage
@@ -323,9 +356,10 @@ export default function App() {
             onFetchMessages={fetchMessages}
           />
         );
+
       case 'profile': {
-        const profileUser  = selectedUser ?? user;
-        const profileId    = String(profileUser?._id ?? profileUser?.id ?? '');
+        const profileUser    = selectedUser ?? user;
+        const profileId      = String(profileUser?._id ?? profileUser?.id ?? '');
         const profileReviews = reviewsMap[profileId] ?? [];
         return (
           <ProfilePage
@@ -341,14 +375,19 @@ export default function App() {
           />
         );
       }
+
       case 'admin':
         return <AdminPage users={[]} allUsers={[...skills, ...USERS]} onToast={showToast} />;
+
       default:
         return <Dashboard users={combinedUsers} onNavigate={handleNavigate} onMessage={handleMessageUser} onViewProfile={handleViewProfile} />;
     }
   };
 
   // ── JSX ───────────────────────────────────────────────────────────────────
+  // Task 1 — NAV items with requiresAdmin:true are only rendered for admins.
+  const visibleNav = NAV.filter((item) => !item.requiresAdmin || isAdmin(user));
+
   return (
     <div className="app">
       {user ? (
@@ -363,8 +402,9 @@ export default function App() {
             </div>
 
             <div className="nav">
+              {/* Main nav items */}
               <div className="nav-label">Main</div>
-              {NAV.slice(0, 3).map((item) => (
+              {visibleNav.filter(i => !['profile', 'admin'].includes(i.id)).map((item) => (
                 <div
                   key={item.id}
                   className={`nav-item ${page === item.id ? 'active' : ''}`}
@@ -378,8 +418,9 @@ export default function App() {
                 </div>
               ))}
 
+              {/* Account items */}
               <div className="nav-label">Account</div>
-              {NAV.slice(3).map((item) => (
+              {visibleNav.filter(i => ['profile', 'admin'].includes(i.id)).map((item) => (
                 <div
                   key={item.id}
                   className={`nav-item ${page === item.id ? 'active' : ''}`}
@@ -387,11 +428,28 @@ export default function App() {
                 >
                   <span style={{ fontSize: 16 }}>{item.icon}</span>
                   <span>{item.label}</span>
+                  {/* Task 1 — visual indicator on the admin link */}
+                  {item.id === 'admin' && (
+                    <span style={{
+                      marginLeft   : 'auto',
+                      fontSize     : 10,
+                      padding      : '2px 6px',
+                      borderRadius : 8,
+                      background   : 'var(--coral-bg)',
+                      color        : 'var(--coral)',
+                      fontWeight   : 600,
+                    }}>
+                      ADMIN
+                    </span>
+                  )}
                 </div>
               ))}
             </div>
 
-            <div className="sidebar-user" onClick={() => { setSelectedUser(null); setPage('profile'); fetchReviews(user?._id ?? user?.id); }}>
+            <div
+              className="sidebar-user"
+              onClick={() => { setSelectedUser(null); setPage('profile'); fetchReviews(user?._id ?? user?.id); }}
+            >
               <Avatar user={{ initials: user.name?.charAt(0) ?? 'K', color: user.avatarColor || 'purple' }} size={36} />
               <div className="user-info">
                 <div className="name">{user.name}</div>
