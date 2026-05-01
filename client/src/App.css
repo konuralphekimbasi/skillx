@@ -251,6 +251,35 @@ body {
 .stat-card.amber::before  { background: var(--amber); }
 .stat-card.coral::before  { background: var(--coral); }
 
+/* Clickable stat cards */
+.stat-card.clickable {
+  cursor: pointer;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+.stat-card.clickable:hover {
+  transform: translateY(-3px) scale(1.02);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.28);
+  border-color: var(--border2);
+}
+.stat-card.clickable:active {
+  transform: translateY(-1px) scale(1.01);
+}
+.stat-card.clickable.purple:hover { box-shadow: 0 8px 28px rgba(124, 110, 245, 0.18); }
+.stat-card.clickable.green:hover  { box-shadow: 0 8px 28px rgba(62, 207, 142, 0.18); }
+.stat-card.clickable.amber:hover  { box-shadow: 0 8px 28px rgba(245, 166, 35, 0.18); }
+.stat-card.clickable.coral:hover  { box-shadow: 0 8px 28px rgba(255, 107, 107, 0.18); }
+
+/* Arrow hint shown on hover */
+.stat-card.clickable .stat-arrow {
+  position: absolute;
+  bottom: 16px; right: 16px;
+  font-size: 14px;
+  opacity: 0;
+  transform: translateX(-4px);
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+.stat-card.clickable:hover .stat-arrow { opacity: 1; transform: translateX(0); }
+
 .stat-label { font-size: 12px; color: var(--text2); margin-bottom: 8px; }
 .stat-value { font-family: 'Syne', sans-serif; font-size: 28px; font-weight: 700; }
 .stat-sub   { font-size: 11px; color: var(--text3); margin-top: 4px; }

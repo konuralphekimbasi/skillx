@@ -334,7 +334,7 @@ export default function App() {
 
     switch (page) {
       case 'dashboard':
-        return <Dashboard users={combinedUsers} onNavigate={handleNavigate} onMessage={handleMessageUser} onViewProfile={handleViewProfile} />;
+        return <Dashboard users={combinedUsers} conversations={conversations} onNavigate={handleNavigate} onMessage={handleMessageUser} onViewProfile={handleViewProfile} />;
       case 'search':
         return <SearchPage users={combinedUsers} onMessage={handleMessageUser} onViewProfile={handleViewProfile} />;
 
@@ -380,7 +380,7 @@ export default function App() {
         return <AdminPage users={[]} allUsers={[...skills, ...USERS]} onToast={showToast} />;
 
       default:
-        return <Dashboard users={combinedUsers} onNavigate={handleNavigate} onMessage={handleMessageUser} onViewProfile={handleViewProfile} />;
+        return <Dashboard users={combinedUsers} conversations={conversations} onNavigate={handleNavigate} onMessage={handleMessageUser} onViewProfile={handleViewProfile} />;
     }
   };
 
