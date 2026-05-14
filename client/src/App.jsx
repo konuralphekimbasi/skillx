@@ -11,7 +11,7 @@ import Login        from './pages/Login';
 import Avatar       from './components/Avatar';
 import Toast        from './components/Toast';
 
-import { NAV, USERS } from './data/mockData';
+import { NAV, USERS, ADMIN_USERS } from './data/mockData';
 
 // ── Axios instance — JWT attached automatically ───────────────────────────────
 const api = axios.create({ baseURL: 'http://localhost:5000' });
@@ -377,7 +377,7 @@ export default function App() {
       }
 
       case 'admin':
-        return <AdminPage users={[]} allUsers={[...skills, ...USERS]} onToast={showToast} />;
+        return <AdminPage users={ADMIN_USERS} allUsers={[...skills, ...USERS]} onToast={showToast} />;
 
       default:
         return <Dashboard users={combinedUsers} conversations={conversations} onNavigate={handleNavigate} onMessage={handleMessageUser} onViewProfile={handleViewProfile} />;
