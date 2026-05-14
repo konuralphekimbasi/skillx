@@ -28,9 +28,9 @@ export default function MessagesPage({
   onFetchMessages,
 }) {
   const firstId = initialActiveId ?? conversations[0]?.id ?? null;
-  const [activeId,      setActiveId]      = useState(firstId);
-  const [localMessages, setLocalMessages] = useState(messagesProp);
-  const [text,          setText]          = useState('');
+  const [activeId,    setActiveId]    = useState(firstId);
+  const [pendingMsgs, setPendingMsgs] = useState({});
+  const [text,        setText]        = useState('');
   const endRef = useRef(null);
 
   // When App passes a new initialActiveId (e.g. from "Message" button), honour it.
@@ -46,15 +46,21 @@ export default function MessagesPage({
     }
   }, [conversations]);
 
-  // Sync messages from parent (DB fetch, socket update, etc.)
+  // When confirmed messages arrive from the parent (DB fetch or socket update),
+  // discard any optimistic pending messages for that conversation — the server
+  // version is now the source of truth.
   useEffect(() => {
-    setLocalMessages(messagesProp);
+    if (!activeId) return;
+    setPendingMsgs((prev) => {
+      if (!prev[activeId]?.length) return prev;
+      return { ...prev, [activeId]: [] };
+    });
   }, [messagesProp]);
 
   // Auto-scroll to latest message
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [localMessages, activeId]);
+  }, [messagesProp, pendingMsgs, activeId]);
 
   // Feature 3 — fetch messages from DB when switching conversation
   // Feature 4 — mark conversation as read when it becomes active
@@ -76,12 +82,12 @@ export default function MessagesPage({
   function handleSend() {
     if (!text.trim() || activeId === null) return;
     const newMsg = {
-      id   : Date.now(),
+      id   : `pending_${Date.now()}`,
       from : 'me',
       text : text.trim(),
       time : new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     };
-    setLocalMessages((prev) => ({
+    setPendingMsgs((prev) => ({
       ...prev,
       [activeId]: [...(prev[activeId] ?? []), newMsg],
     }));
@@ -89,9 +95,14 @@ export default function MessagesPage({
     setText('');
   }
 
-  const activeConv    = conversations.find((c) => c.id === activeId);
-  const peer          = activeConv ? resolveUser(activeConv) : null;
-  const chatMessages  = localMessages[activeId] ?? [];
+  const activeConv   = conversations.find((c) => c.id === activeId);
+  const peer         = activeConv ? resolveUser(activeConv) : null;
+  // Render confirmed messages directly from parent prop (always up-to-date with
+  // socket events) plus any optimistic outbound messages not yet confirmed.
+  const chatMessages = [
+    ...(messagesProp[activeId] ?? []),
+    ...(pendingMsgs[activeId]  ?? []),
+  ];
 
   return (
     <div className="messages-view">

@@ -72,24 +72,38 @@ export default function App() {
 
   // ── Socket.io ─────────────────────────────────────────────────────────────
   const myIdForSocket = user ? String(user._id ?? user.id) : null;
+  // Keep a ref so the socket handler always reads the latest user id without
+  // needing to re-register the listener or re-run the effect.
+  const myIdRef = useRef(myIdForSocket);
+  useEffect(() => { myIdRef.current = myIdForSocket; }, [myIdForSocket]);
+
   useEffect(() => {
     if (!myIdForSocket) return;
     const s = socketIO('http://localhost:5000', { auth: { userId: myIdForSocket } });
     socketRef.current = s;
 
-    s.on('new-message', (msg) => {
+    function handleNewMessage(msg) {
       const convId = String(msg.conversationId);
-      setMessages((prev) => ({ ...prev, [convId]: [...(prev[convId] ?? []), msg] }));
+      setMessages((prev) => ({
+        ...prev,
+        [convId]: [...(prev[convId] ?? []), msg],
+      }));
       setConversations((prev) =>
         prev.map((c) =>
           String(c.id) === convId
-            ? { ...c, lastMessage: msg.text, time: 'Just now', unread: String(msg.senderId) !== myIdForSocket }
+            ? { ...c, lastMessage: msg.text, time: 'Just now', unread: String(msg.senderId) !== myIdRef.current }
             : c
         )
       );
-    });
+    }
 
-    return () => { s.disconnect(); socketRef.current = null; };
+    s.on('new-message', handleNewMessage);
+
+    return () => {
+      s.off('new-message', handleNewMessage);
+      s.disconnect();
+      socketRef.current = null;
+    };
   }, [myIdForSocket]);
 
   // ── Helpers ───────────────────────────────────────────────────────────────
