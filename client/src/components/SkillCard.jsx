@@ -1,18 +1,10 @@
-// src/components/SkillCard.jsx
 import Avatar from './Avatar';
 import StarRating from './StarRating';
 
-/**
- * SkillCard
- *
- * Displays a peer's profile summary with their teach/learn tags and action buttons.
- *
- * Props:
- *   user      – full user object (id, name, initials, dept, color, rating, teach[], learn[])
- *   onMessage – callback when "Message" button is clicked; receives user as argument
- *   onView    – callback when "View Profile" is clicked; receives user as argument
- */
 export default function SkillCard({ user, onMessage, onView }) {
+  const teaches = user.teach ?? user.skillsTeach ?? [];
+  const learns  = user.learn ?? user.skillsLearn ?? [];
+
   return (
     <div className="user-card">
       <div className="user-card-top">
@@ -21,24 +13,26 @@ export default function SkillCard({ user, onMessage, onView }) {
           <div className="user-card-name">{user.name}</div>
           <div className="user-card-dept">{user.dept}</div>
         </div>
-        <StarRating rating={user.rating} />
+        <StarRating rating={user.rating ?? 0} />
       </div>
 
       <div className="skill-row">
         <div className="skill-row-label">Teaches</div>
         <div className="tags">
-          {user.teach.map((s) => (
-            <span key={s} className="tag tag-teach">{s}</span>
-          ))}
+          {teaches.length > 0
+            ? teaches.map((s) => <span key={s} className="tag tag-teach">{s}</span>)
+            : <span style={{ fontSize: 12, color: 'var(--text3)' }}>None listed</span>
+          }
         </div>
       </div>
 
       <div className="skill-row">
         <div className="skill-row-label">Wants to learn</div>
         <div className="tags">
-          {user.learn.map((s) => (
-            <span key={s} className="tag tag-learn">{s}</span>
-          ))}
+          {learns.length > 0
+            ? learns.map((s) => <span key={s} className="tag tag-learn">{s}</span>)
+            : <span style={{ fontSize: 12, color: 'var(--text3)' }}>None listed</span>
+          }
         </div>
       </div>
 

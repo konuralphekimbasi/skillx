@@ -13,7 +13,6 @@ import Toast        from './components/Toast';
 
 import { NAV, USERS } from './data/mockData';
 
-// ── Axios instance — JWT attached automatically ───────────────────────────────
 const api = axios.create({ baseURL: 'http://localhost:5000' });
 api.interceptors.request.use((cfg) => {
   const token = localStorage.getItem('token');
@@ -29,13 +28,11 @@ const PAGE_TITLES = {
   admin     : 'Admin Panel',
 };
 
-// ── Task 1 helper: is the user an admin? ─────────────────────────────────────
-// Checks the 'role' field returned by the backend JWT payload / user document.
 const isAdmin = (u) => u?.role === 'admin';
 
 export default function App() {
   const [user,          setUser]          = useState(null);
-  const [skills,        setSkills]        = useState([]);
+  const [dbUsers,       setDbUsers]       = useState([]);
   const [page,          setPage]          = useState('dashboard');
   const [toast,         setToast]         = useState(null);
   const [search,        setSearch]        = useState('');
@@ -65,7 +62,7 @@ export default function App() {
         setUser(normaliseUser(saved));
       }
 
-      fetchSkills();
+      fetchUsers();
       fetchConversations(userId);
     };
     bootstrap();
@@ -85,12 +82,12 @@ export default function App() {
   }
 
   // ── Data fetchers ─────────────────────────────────────────────────────────
-  const fetchSkills = async () => {
+  const fetchUsers = async () => {
     try {
-      const { data } = await api.get('/api/skills');
-      setSkills(data);
+      const { data } = await api.get('/api/users');
+      setDbUsers(data);
     } catch (err) {
-      console.error('fetchSkills:', err.message);
+      console.error('fetchUsers:', err.message);
     }
   };
 
@@ -103,9 +100,6 @@ export default function App() {
     }
   }, []);
 
-  // Task 2 — fetchMessages is called every time a conversation is opened
-  // (triggered by the activeId useEffect in MessagesPage).
-  // temp_ IDs are skipped — nothing persisted yet.
   const fetchMessages = useCallback(async (convId) => {
     if (!convId || String(convId).startsWith('temp_')) return;
     try {
@@ -147,8 +141,6 @@ export default function App() {
     fetchReviews(peerUser._id ?? peerUser.id);
   };
 
-  // Task 1 — handleNavigate guards the admin page:
-  // if a non-admin somehow calls setPage('admin'), redirect to dashboard.
   const handleNavigate = (pageId) => {
     if (pageId === 'admin' && !isAdmin(user)) {
       showToast('Access denied — Admin only.');
@@ -209,6 +201,17 @@ export default function App() {
     }
   };
 
+  // ── Admin ─────────────────────────────────────────────────────────────────
+  const handleFlagUser = async (userId) => {
+    try {
+      await api.patch(`/api/admin/users/${userId}/status`, { status: 'flagged' });
+      await fetchUsers();
+    } catch (err) {
+      console.error('handleFlagUser:', err.message);
+      showToast('Could not flag user — try again.');
+    }
+  };
+
   // ── Messaging ─────────────────────────────────────────────────────────────
   const handleSendMessage = async (convId, text) => {
     const userId = user?._id ?? user?.id;
@@ -254,7 +257,6 @@ export default function App() {
     setConversations((prev) =>
       prev.map((c) => c.id === convId ? { ...c, unread: false } : c)
     );
-    // Guard: temp_ IDs are not valid ObjectIds — skip the DB call
     if (String(convId).startsWith('temp_')) return;
     api.patch(`/api/conversations/${convId}/read`).catch(() => {});
   };
@@ -284,9 +286,11 @@ export default function App() {
   };
 
   // ── Derived state ─────────────────────────────────────────────────────────
-  // Task 3 & 4: exclude the admin user (id:0 / role:'admin') from the peer grid.
-  const combinedUsers = [...skills, ...USERS]
-    .filter((u) => u.role !== 'admin')          // admins never shown as peers
+  const myId = String(user?._id ?? user?.id ?? '');
+
+  const combinedUsers = [...dbUsers, ...USERS]
+    .filter((u) => u.role !== 'admin')
+    .filter((u) => String(u._id ?? u.id) !== myId)
     .filter((u) => {
       if (!search.trim()) return true;
       const q = search.toLowerCase();
@@ -309,8 +313,6 @@ export default function App() {
   const renderPage = () => {
     if (!user) return null;
 
-    // Task 1 — server-side guard: if a non-admin lands on /admin (e.g. via
-    // direct state manipulation), redirect them to dashboard immediately.
     if (page === 'admin' && !isAdmin(user)) {
       return (
         <div className="content">
@@ -335,19 +337,16 @@ export default function App() {
     switch (page) {
       case 'dashboard':
         return <Dashboard users={combinedUsers} conversations={conversations} onNavigate={handleNavigate} onMessage={handleMessageUser} onViewProfile={handleViewProfile} />;
+
       case 'search':
         return <SearchPage users={combinedUsers} onMessage={handleMessageUser} onViewProfile={handleViewProfile} />;
 
-      // Task 2 — MessagesPage receives fetchMessages as onFetchMessages.
-      // MessagesPage already calls it inside a useEffect on activeId change,
-      // so every time the user opens a conversation — or the page reloads and
-      // MessagesPage re-mounts — the latest messages are pulled from the DB.
       case 'messages':
         return (
           <MessagesPage
             conversations={conversations}
             messages={messages}
-            users={[...skills, ...USERS]}
+            users={[...dbUsers, ...USERS]}
             currentUser={user}
             initialActiveId={activeConvId}
             onSendMessage={handleSendMessage}
@@ -377,15 +376,24 @@ export default function App() {
       }
 
       case 'admin':
+<<<<<<< Updated upstream
         return <AdminPage users={[]} allUsers={[...skills, ...USERS]} onToast={showToast} />;
+=======
+        return (
+          <AdminPage
+            users={dbUsers.length > 0 ? dbUsers : ADMIN_USERS}
+            allUsers={[...dbUsers, ...USERS]}
+            onFlagUser={handleFlagUser}
+            onToast={showToast}
+          />
+        );
+>>>>>>> Stashed changes
 
       default:
         return <Dashboard users={combinedUsers} conversations={conversations} onNavigate={handleNavigate} onMessage={handleMessageUser} onViewProfile={handleViewProfile} />;
     }
   };
 
-  // ── JSX ───────────────────────────────────────────────────────────────────
-  // Task 1 — NAV items with requiresAdmin:true are only rendered for admins.
   const visibleNav = NAV.filter((item) => !item.requiresAdmin || isAdmin(user));
 
   return (
@@ -402,7 +410,6 @@ export default function App() {
             </div>
 
             <div className="nav">
-              {/* Main nav items */}
               <div className="nav-label">Main</div>
               {visibleNav.filter(i => !['profile', 'admin'].includes(i.id)).map((item) => (
                 <div
@@ -418,7 +425,6 @@ export default function App() {
                 </div>
               ))}
 
-              {/* Account items */}
               <div className="nav-label">Account</div>
               {visibleNav.filter(i => ['profile', 'admin'].includes(i.id)).map((item) => (
                 <div
@@ -428,7 +434,6 @@ export default function App() {
                 >
                   <span style={{ fontSize: 16 }}>{item.icon}</span>
                   <span>{item.label}</span>
-                  {/* Task 1 — visual indicator on the admin link */}
                   {item.id === 'admin' && (
                     <span style={{
                       marginLeft   : 'auto',
@@ -486,7 +491,7 @@ export default function App() {
           onLoginSuccess={(u) => {
             const normalised = normaliseUser(u);
             setUser(normalised);
-            fetchSkills();
+            fetchUsers();
             fetchConversations(normalised._id ?? normalised.id);
           }}
         />

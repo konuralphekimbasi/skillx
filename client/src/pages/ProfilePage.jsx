@@ -66,6 +66,10 @@ export default function ProfilePage({
   async function addSkill() {
     const trimmed = newSkill.trim();
     if (!trimmed) return;
+    if (skills[mode].some((s) => s.toLowerCase() === trimmed.toLowerCase())) {
+      onToast?.(`"${trimmed}" is already in your ${mode} list.`);
+      return;
+    }
     const updated = { ...skills, [mode]: [...skills[mode], trimmed] };
     setSkills(updated);
     setNewSkill('');

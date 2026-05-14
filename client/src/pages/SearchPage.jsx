@@ -1,23 +1,17 @@
-// src/pages/SearchPage.jsx
 import { useState } from 'react';
 import SkillCard from '../components/SkillCard';
 
 const FILTER_DEPT_MAP = {
-  Technology: (u) => u.dept.includes('Engineering') || u.dept.includes('Computer'),
-  Music:      (u) => u.dept.includes('Music'),
-  Languages:  (u) => u.dept.includes('Language'),
-  Business:   (u) => u.dept.includes('Business'),
-  Design:     (u) => u.teach.some((s) => ['Design', 'Photoshop', 'Figma', 'UI', 'UX'].includes(s)),
+  Technology: (u) => u.dept?.includes('Engineering') || u.dept?.includes('Computer'),
+  Music:      (u) => u.dept?.includes('Music'),
+  Languages:  (u) => u.dept?.includes('Language'),
+  Business:   (u) => u.dept?.includes('Business'),
+  Design:     (u) => {
+    const t = u.teach ?? u.skillsTeach ?? [];
+    return t.some((s) => ['Design', 'Photoshop', 'Figma', 'UI', 'UX'].includes(s));
+  },
 };
 
-/**
- * SearchPage
- *
- * Props:
- *   users       – full user array (current user already excluded by the parent)
- *   onMessage   – (user) => void
- *   onViewProfile – (user) => void
- */
 export default function SearchPage({ users = [], onMessage, onViewProfile }) {
   const [query, setQuery]   = useState('');
   const [active, setActive] = useState('All');
@@ -26,11 +20,12 @@ export default function SearchPage({ users = [], onMessage, onViewProfile }) {
 
   const filtered = users.filter((u) => {
     const q = query.toLowerCase();
+    const teach = u.teach ?? u.skillsTeach ?? [];
     const matchQuery =
       !q ||
-      u.name.toLowerCase().includes(q) ||
-      u.teach.some((s) => s.toLowerCase().includes(q)) ||
-      u.dept.toLowerCase().includes(q);
+      u.name?.toLowerCase().includes(q) ||
+      u.dept?.toLowerCase().includes(q) ||
+      teach.some((s) => s.toLowerCase().includes(q));
     const matchFilter = active === 'All' || FILTER_DEPT_MAP[active]?.(u);
     return matchQuery && matchFilter;
   });
@@ -72,7 +67,12 @@ export default function SearchPage({ users = [], onMessage, onViewProfile }) {
       ) : (
         <div className="users-grid">
           {filtered.map((user) => (
-            <SkillCard key={user.id} user={user} onMessage={onMessage} onView={onViewProfile} />
+            <SkillCard
+              key={user._id ?? user.id}
+              user={user}
+              onMessage={onMessage}
+              onView={onViewProfile}
+            />
           ))}
         </div>
       )}
