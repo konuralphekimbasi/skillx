@@ -1,0 +1,236 @@
+// server/routes/messages.js  (updated — adds PATCH /api/users/:id/profile)
+//
+// Mounted in index.js as:  app.use('/api', messageRoutes)
+//
+// All resolved public URLs:
+//   GET    /api/users/:id                    – fetch fresh user data
+//   PATCH  /api/users/:id/skills             – update skillsTeach / skillsLearn
+//   PATCH  /api/users/:id/profile            – update bio + dept  [NEW — Task 2]
+//   GET    /api/conversations/:userId        – list conversations
+//   GET    /api/messages/:conversationId     – fetch messages
+//   POST   /api/messages                     – send a message
+//   PATCH  /api/conversations/:id/read       – mark as read
+
+const express        = require('express');
+const Conversation   = require('../models/Conversation');
+const Message        = require('../models/Message');
+const User           = require('../models/User');
+const authMiddleware = require('../middleware/auth');
+
+const router = express.Router();
+
+// ─────────────────────────────────────────────────────────────────────────────
+// GET /api/users/:id
+// ─────────────────────────────────────────────────────────────────────────────
+router.get('/users/:id', authMiddleware, async (req, res) => {
+  try {
+    const user = await User.findById(req.params.id).select('-passwordHash');
+    if (!user) return res.status(404).json({ message: 'User not found.' });
+    return res.json(user);
+  } catch (err) {
+    console.error('[GET /api/users/:id]', err);
+    return res.status(500).json({ message: 'Server error.' });
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// PATCH /api/users/:id/skills
+// Body: { skillsTeach: string[], skillsLearn: string[] }
+// ─────────────────────────────────────────────────────────────────────────────
+router.patch('/users/:id/skills', authMiddleware, async (req, res) => {
+  try {
+    if (req.user.id !== req.params.id) {
+      return res.status(403).json({ message: 'Forbidden: you can only edit your own profile.' });
+    }
+
+    const { skillsTeach, skillsLearn } = req.body;
+    if (!Array.isArray(skillsTeach) || !Array.isArray(skillsLearn)) {
+      return res.status(400).json({ message: 'skillsTeach and skillsLearn must be arrays.' });
+    }
+
+    const updated = await User.findByIdAndUpdate(
+      req.params.id,
+      { $set: { skillsTeach, skillsLearn } },
+      { new: true }
+    ).select('-passwordHash');
+
+    if (!updated) return res.status(404).json({ message: 'User not found.' });
+    return res.json(updated);
+  } catch (err) {
+    console.error('[PATCH /api/users/:id/skills]', err);
+    return res.status(500).json({ message: 'Server error.' });
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// PATCH /api/users/:id/profile                              [NEW — Task 2]
+// Body: { bio?: string, dept?: string }
+//
+// Allows users to update their bio and department.
+// Ownership check: only the account owner can update their own profile.
+// Strips unknown fields — only bio and dept are accepted.
+// ─────────────────────────────────────────────────────────────────────────────
+router.patch('/users/:id/profile', authMiddleware, async (req, res) => {
+  try {
+    // Ownership check
+    if (req.user.id !== req.params.id) {
+      return res.status(403).json({ message: 'Forbidden: you can only edit your own profile.' });
+    }
+
+    const { bio, dept } = req.body;
+
+    // Build the update object with only provided fields
+    const updateFields = {};
+    if (bio  !== undefined) updateFields.bio  = String(bio).trim();
+    if (dept !== undefined) updateFields.dept = String(dept).trim();
+
+    if (Object.keys(updateFields).length === 0) {
+      return res.status(400).json({ message: 'Provide at least one of: bio, dept.' });
+    }
+
+    const updated = await User.findByIdAndUpdate(
+      req.params.id,
+      { $set: updateFields },
+      { new: true }
+    ).select('-passwordHash');
+
+    if (!updated) return res.status(404).json({ message: 'User not found.' });
+    return res.json(updated);
+  } catch (err) {
+    console.error('[PATCH /api/users/:id/profile]', err);
+    return res.status(500).json({ message: 'Server error.' });
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// GET /api/conversations/:userId
+// ─────────────────────────────────────────────────────────────────────────────
+router.get('/conversations/:userId', authMiddleware, async (req, res) => {
+  try {
+    const { userId } = req.params;
+    const convs = await Conversation
+      .find({ participants: userId })
+      .sort({ lastMessageAt: -1 })
+      .lean();
+
+    const shaped = convs.map((c) => {
+      const peerId = c.participants.find((p) => String(p) !== String(userId));
+      return {
+        id          : c._id,
+        userId      : peerId,
+        lastMessage : c.lastMessage,
+        time        : formatTime(c.lastMessageAt),
+        unread      : c.unreadBy.some((id) => String(id) === String(userId)),
+      };
+    });
+
+    return res.json(shaped);
+  } catch (err) {
+    console.error('[GET /api/conversations/:userId]', err);
+    return res.status(500).json({ message: 'Server error.' });
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// GET /api/messages/:conversationId
+// ─────────────────────────────────────────────────────────────────────────────
+router.get('/messages/:conversationId', authMiddleware, async (req, res) => {
+  try {
+    const msgs = await Message
+      .find({ conversationId: req.params.conversationId })
+      .sort({ createdAt: 1 })
+      .lean();
+
+    const shaped = msgs.map((m) => ({
+      id       : m._id,
+      from     : m.senderId,
+      senderId : m.senderId,
+      text     : m.text,
+      time     : formatTime(m.createdAt),
+    }));
+
+    return res.json(shaped);
+  } catch (err) {
+    console.error('[GET /api/messages/:conversationId]', err);
+    return res.status(500).json({ message: 'Server error.' });
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// POST /api/messages
+// ─────────────────────────────────────────────────────────────────────────────
+router.post('/messages', authMiddleware, async (req, res) => {
+  try {
+    let { conversationId, senderId, text } = req.body;
+    if (!text?.trim()) {
+      return res.status(400).json({ message: 'Message text is required.' });
+    }
+
+    let conv;
+    if (String(conversationId).startsWith('temp_')) {
+      const peerId = String(conversationId).replace('temp_', '');
+      conv = await Conversation.findOne({ participants: { $all: [senderId, peerId] } });
+      if (!conv) {
+        conv = await Conversation.create({
+          participants  : [senderId, peerId],
+          lastMessage   : text.trim(),
+          lastMessageAt : new Date(),
+          unreadBy      : [peerId],
+        });
+      }
+      conversationId = conv._id;
+    } else {
+      conv = await Conversation.findById(conversationId);
+      if (!conv) return res.status(404).json({ message: 'Conversation not found.' });
+    }
+
+    const msg    = await Message.create({ conversationId, senderId, text: text.trim() });
+    const others = conv.participants.filter((p) => String(p) !== String(senderId));
+    await Conversation.findByIdAndUpdate(conversationId, {
+      lastMessage   : text.trim(),
+      lastMessageAt : new Date(),
+      $addToSet     : { unreadBy: { $each: others } },
+    });
+
+    return res.status(201).json({
+      id             : msg._id,
+      conversationId : conv._id,
+      from           : senderId,
+      senderId,
+      text           : msg.text,
+      time           : formatTime(msg.createdAt),
+    });
+  } catch (err) {
+    console.error('[POST /api/messages]', err);
+    return res.status(500).json({ message: 'Server error.' });
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// PATCH /api/conversations/:id/read
+// ─────────────────────────────────────────────────────────────────────────────
+router.patch('/conversations/:id/read', authMiddleware, async (req, res) => {
+  try {
+    await Conversation.findByIdAndUpdate(req.params.id, {
+      $pull: { unreadBy: req.user.id },
+    });
+    return res.json({ ok: true });
+  } catch (err) {
+    console.error('[PATCH /api/conversations/:id/read]', err);
+    return res.status(500).json({ message: 'Server error.' });
+  }
+});
+
+// ── Utility ───────────────────────────────────────────────────────────────────
+function formatTime(date) {
+  if (!date) return '';
+  const d       = new Date(date);
+  const diffMin = Math.floor((Date.now() - d) / 60000);
+  if (diffMin < 1)  return 'Just now';
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHrs = Math.floor(diffMin / 60);
+  if (diffHrs < 24) return `${diffHrs}h ago`;
+  return d.toLocaleDateString();
+}
+
+module.exports = router;
