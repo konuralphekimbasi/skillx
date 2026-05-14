@@ -32,8 +32,12 @@ export default function Login({ onLoginSuccess }) {
     if (isRegister) {
       if (!form.name.trim())
         return 'Please enter your full name.';
+      if (!form.email.toLowerCase().endsWith('@okan.edu.tr'))
+        return 'Please use your university email (@okan.edu.tr).';
       if (form.password.length < 8)
         return 'Password must be at least 8 characters.';
+      if (!/\d/.test(form.password))
+        return 'Password must contain at least one number.';
       if (form.password !== form.confirmPassword)
         return 'Passwords do not match.';
     }

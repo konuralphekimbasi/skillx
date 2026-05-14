@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { io as socketIO } from 'socket.io-client';
 import axios from 'axios';
 import './App.css';
 
@@ -41,6 +42,7 @@ export default function App() {
   const [messages,      setMessages]      = useState({});
   const [activeConvId,  setActiveConvId]  = useState(null);
   const [reviewsMap,    setReviewsMap]    = useState({});
+  const socketRef = useRef(null);
 
   // ── Bootstrap ─────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -67,6 +69,28 @@ export default function App() {
     };
     bootstrap();
   }, []);
+
+  // ── Socket.io ─────────────────────────────────────────────────────────────
+  const myIdForSocket = user ? String(user._id ?? user.id) : null;
+  useEffect(() => {
+    if (!myIdForSocket) return;
+    const s = socketIO('http://localhost:5000', { auth: { userId: myIdForSocket } });
+    socketRef.current = s;
+
+    s.on('new-message', (msg) => {
+      const convId = String(msg.conversationId);
+      setMessages((prev) => ({ ...prev, [convId]: [...(prev[convId] ?? []), msg] }));
+      setConversations((prev) =>
+        prev.map((c) =>
+          String(c.id) === convId
+            ? { ...c, lastMessage: msg.text, time: 'Just now', unread: String(msg.senderId) !== myIdForSocket }
+            : c
+        )
+      );
+    });
+
+    return () => { s.disconnect(); socketRef.current = null; };
+  }, [myIdForSocket]);
 
   // ── Helpers ───────────────────────────────────────────────────────────────
   function normaliseUser(u) {
@@ -173,10 +197,9 @@ export default function App() {
     if (!user) return;
     const userId = user._id ?? user.id;
     try {
-      const { data } = await api.patch(`/api/users/${userId}/profile`, {
-        bio  : updated.bio,
-        dept : updated.dept,
-      });
+      const body = { bio: updated.bio, dept: updated.dept };
+      if (updated.avatarColor) body.avatarColor = updated.avatarColor;
+      const { data } = await api.patch(`/api/users/${userId}/profile`, body);
       const updatedUser = normaliseUser(data);
       setUser(updatedUser);
       localStorage.setItem('user', JSON.stringify(updatedUser));
@@ -376,18 +399,7 @@ export default function App() {
       }
 
       case 'admin':
-<<<<<<< Updated upstream
-        return <AdminPage users={[]} allUsers={[...skills, ...USERS]} onToast={showToast} />;
-=======
-        return (
-          <AdminPage
-            users={dbUsers.length > 0 ? dbUsers : ADMIN_USERS}
-            allUsers={[...dbUsers, ...USERS]}
-            onFlagUser={handleFlagUser}
-            onToast={showToast}
-          />
-        );
->>>>>>> Stashed changes
+        return <AdminPage users={dbUsers} allUsers={[...dbUsers, ...USERS]} onFlagUser={handleFlagUser} onToast={showToast} />;
 
       default:
         return <Dashboard users={combinedUsers} conversations={conversations} onNavigate={handleNavigate} onMessage={handleMessageUser} onViewProfile={handleViewProfile} />;

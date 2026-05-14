@@ -77,15 +77,18 @@ router.patch('/users/:id/profile', authMiddleware, async (req, res) => {
       return res.status(403).json({ message: 'Forbidden: you can only edit your own profile.' });
     }
 
-    const { bio, dept } = req.body;
+    const { bio, dept, avatarColor } = req.body;
 
     // Build the update object with only provided fields
+    const VALID_COLORS = ['purple', 'green', 'amber', 'coral'];
     const updateFields = {};
-    if (bio  !== undefined) updateFields.bio  = String(bio).trim();
-    if (dept !== undefined) updateFields.dept = String(dept).trim();
+    if (bio         !== undefined) updateFields.bio         = String(bio).trim();
+    if (dept        !== undefined) updateFields.dept        = String(dept).trim();
+    if (avatarColor !== undefined && VALID_COLORS.includes(avatarColor))
+      updateFields.avatarColor = avatarColor;
 
     if (Object.keys(updateFields).length === 0) {
-      return res.status(400).json({ message: 'Provide at least one of: bio, dept.' });
+      return res.status(400).json({ message: 'Provide at least one of: bio, dept, avatarColor.' });
     }
 
     const updated = await User.findByIdAndUpdate(
@@ -192,14 +195,26 @@ router.post('/messages', authMiddleware, async (req, res) => {
       $addToSet     : { unreadBy: { $each: others } },
     });
 
-    return res.status(201).json({
+    const payload = {
       id             : msg._id,
       conversationId : conv._id,
       from           : senderId,
       senderId,
       text           : msg.text,
       time           : formatTime(msg.createdAt),
-    });
+    };
+
+    // REQ-11: Push new-message to all other participants via Socket.io
+    const io          = req.app.get('io');
+    const onlineUsers = req.app.get('onlineUsers');
+    if (io && onlineUsers) {
+      others.forEach((peerId) => {
+        const socketId = onlineUsers.get(String(peerId));
+        if (socketId) io.to(socketId).emit('new-message', payload);
+      });
+    }
+
+    return res.status(201).json(payload);
   } catch (err) {
     console.error('[POST /api/messages]', err);
     return res.status(500).json({ message: 'Server error.' });

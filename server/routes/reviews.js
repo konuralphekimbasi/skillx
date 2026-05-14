@@ -66,7 +66,12 @@ router.post('/reviews', authMiddleware, async (req, res) => {
     const average    = allReviews.reduce((sum, r) => sum + r.rating, 0) / allReviews.length;
     const rounded    = Math.round(average * 10) / 10;   // e.g. 4.3, not 4.333...
 
-    await User.findByIdAndUpdate(targetUserId, { rating: rounded });
+    // BR-3: Auto-flag users whose average drops below 2.0 after ≥5 reviews
+    const updatePayload = { rating: rounded };
+    if (rounded < 2.0 && allReviews.length >= 5) {
+      updatePayload.status = 'flagged';
+    }
+    await User.findByIdAndUpdate(targetUserId, updatePayload);
 
     return res.status(201).json({
       review        : review,

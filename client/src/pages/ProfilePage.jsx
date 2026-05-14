@@ -35,7 +35,7 @@ export default function ProfilePage({
 
   // ── Task 2: Edit Profile state ────────────────────────────────────────────
   const [editingProfile, setEditingProfile] = useState(false);
-  const [profileForm,    setProfileForm]    = useState({ bio: '', dept: '' });
+  const [profileForm,    setProfileForm]    = useState({ bio: '', dept: '', avatarColor: 'purple' });
   const [savingProfile,  setSavingProfile]  = useState(false);
 
   // ── Task 3: Review state ──────────────────────────────────────────────────
@@ -56,7 +56,7 @@ export default function ProfilePage({
     });
     setNewSkill('');
     setMode('teach');
-    setProfileForm({ bio: user?.bio ?? '', dept: user?.dept ?? '' });
+    setProfileForm({ bio: user?.bio ?? '', dept: user?.dept ?? '', avatarColor: user?.avatarColor ?? user?.color ?? 'purple' });
     setEditingProfile(false);
     setReviewRating(0);
     setReviewComment('');
@@ -86,14 +86,14 @@ export default function ProfilePage({
 
   // ── Task 2: Profile edit handlers ─────────────────────────────────────────
   function openProfileEdit() {
-    setProfileForm({ bio: user?.bio ?? '', dept: user?.dept ?? '' });
+    setProfileForm({ bio: user?.bio ?? '', dept: user?.dept ?? '', avatarColor: user?.avatarColor ?? user?.color ?? 'purple' });
     setEditingProfile(true);
   }
 
   async function saveProfile() {
     setSavingProfile(true);
     try {
-      await onSaveProfile?.(profileForm);
+      await onSaveProfile?.({ bio: profileForm.bio, dept: profileForm.dept, avatarColor: profileForm.avatarColor });
       setEditingProfile(false);
     } catch (_) {
       // toast already shown by App
@@ -216,6 +216,31 @@ export default function ProfilePage({
                       value={profileForm.bio}
                       onChange={(e) => setProfileForm((p) => ({ ...p, bio: e.target.value }))}
                     />
+                  </div>
+                  <div>
+                    <label className="form-label">Avatar Colour</label>
+                    <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>
+                      {['purple', 'green', 'amber', 'coral'].map((c) => {
+                        const swatchColor = { purple: '#7c6ef5', green: '#3ecf8e', amber: '#f5a623', coral: '#ff6b6b' };
+                        return (
+                          <button
+                            key={c}
+                            onClick={() => setProfileForm((p) => ({ ...p, avatarColor: c }))}
+                            title={c.charAt(0).toUpperCase() + c.slice(1)}
+                            style={{
+                              width        : 28,
+                              height       : 28,
+                              borderRadius : '50%',
+                              background   : swatchColor[c],
+                              border       : profileForm.avatarColor === c ? '3px solid var(--text)' : '2px solid transparent',
+                              cursor       : 'pointer',
+                              padding      : 0,
+                              outline      : 'none',
+                            }}
+                          />
+                        );
+                      })}
+                    </div>
                   </div>
                   <div style={{ display: 'flex', gap: 8 }}>
                     <button

@@ -13,8 +13,9 @@ const FILTER_DEPT_MAP = {
 };
 
 export default function SearchPage({ users = [], onMessage, onViewProfile }) {
-  const [query, setQuery]   = useState('');
-  const [active, setActive] = useState('All');
+  const [query,     setQuery]     = useState('');
+  const [active,    setActive]    = useState('All');
+  const [minRating, setMinRating] = useState(0);
 
   const filters = ['All', ...Object.keys(FILTER_DEPT_MAP)];
 
@@ -26,8 +27,9 @@ export default function SearchPage({ users = [], onMessage, onViewProfile }) {
       u.name?.toLowerCase().includes(q) ||
       u.dept?.toLowerCase().includes(q) ||
       teach.some((s) => s.toLowerCase().includes(q));
-    const matchFilter = active === 'All' || FILTER_DEPT_MAP[active]?.(u);
-    return matchQuery && matchFilter;
+    const matchFilter    = active === 'All' || FILTER_DEPT_MAP[active]?.(u);
+    const matchRating    = minRating === 0 || (u.rating ?? 0) >= minRating;
+    return matchQuery && matchFilter && matchRating;
   });
 
   return (
@@ -50,6 +52,29 @@ export default function SearchPage({ users = [], onMessage, onViewProfile }) {
         {filters.map((f) => (
           <button key={f} className={`filter-btn ${active === f ? 'active' : ''}`} onClick={() => setActive(f)}>
             {f}
+          </button>
+        ))}
+      </div>
+
+      {/* Minimum rating filter */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16, flexWrap: 'wrap' }}>
+        <span style={{ fontSize: 13, color: 'var(--text2)', fontWeight: 500 }}>Min. Rating:</span>
+        {[0, 1, 2, 3, 4, 5].map((r) => (
+          <button
+            key={r}
+            onClick={() => setMinRating(r)}
+            style={{
+              padding      : '4px 10px',
+              borderRadius : 20,
+              border       : '1px solid var(--border)',
+              background   : minRating === r ? 'var(--accent)' : 'var(--surface)',
+              color        : minRating === r ? '#fff' : 'var(--text2)',
+              fontSize     : 12,
+              cursor       : 'pointer',
+              fontWeight   : minRating === r ? 600 : 400,
+            }}
+          >
+            {r === 0 ? 'Any' : `${r}★+`}
           </button>
         ))}
       </div>

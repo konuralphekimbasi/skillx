@@ -194,7 +194,12 @@ export default function MessagesPage({
                   )}
                   <div>
                     <div className="msg-bubble">{m.text}</div>
-                    <div className="msg-time">{m.time}</div>
+                    <div className="msg-time">
+                      {m.time}
+                      {isMe && (
+                        <span style={{ marginLeft: 4, color: 'var(--accent2)', fontSize: 10 }} title="Sent">✓</span>
+                      )}
+                    </div>
                   </div>
                 </div>
               );

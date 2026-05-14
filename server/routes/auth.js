@@ -47,6 +47,12 @@ router.post('/register', async (req, res) => {
       return res.status(400).json({ message: 'All fields are required.' });
     if (password.length < 8)
       return res.status(400).json({ message: 'Password must be at least 8 characters.' });
+    if (!/\d/.test(password))
+      return res.status(400).json({ message: 'Password must contain at least one number.' });
+
+    const domain = process.env.ALLOWED_EMAIL_DOMAIN ?? 'okan.edu.tr';
+    if (!email.toLowerCase().endsWith(`@${domain}`))
+      return res.status(400).json({ message: `Please use your university email (@${domain}).` });
 
     const existing = await User.findOne({ email: email.toLowerCase() });
     if (existing)
