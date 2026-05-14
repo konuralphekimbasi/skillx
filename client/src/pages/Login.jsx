@@ -76,52 +76,19 @@ export default function Login({ onLoginSuccess }) {
   };
 
   return (
-    <div style={{
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      width: '100%',
-      minHeight: '100vh',
-      background: 'var(--bg)',
-    }}>
-      <div style={{
-        background: 'var(--surface)',
-        border: '1px solid var(--border2)',
-        borderRadius: 'var(--radius-xl)',
-        padding: '40px 36px',
-        width: '100%',
-        maxWidth: 420,
-      }}>
+    <div className="auth-page">
+      <div className="auth-card">
         {/* ── Logo ── */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 32 }}>
-          <div style={{
-            width: 12, height: 12,
-            borderRadius: '50%',
-            background: 'var(--accent)',
-            boxShadow: '0 0 10px var(--accent)',
-          }} />
-          <span style={{
-            fontFamily: "'Syne', sans-serif",
-            fontWeight: 800,
-            fontSize: 24,
-            letterSpacing: '-0.5px',
-            color: 'var(--text)',
-          }}>
-            SkillX
-          </span>
+        <div className="auth-logo-area">
+          <div className="logo-dot" />
+          <span className="logo">SkillX</span>
         </div>
 
         {/* ── Heading ── */}
-        <h2 style={{
-          fontFamily: "'Syne', sans-serif",
-          fontSize: 20,
-          fontWeight: 700,
-          marginBottom: 6,
-          color: 'var(--text)',
-        }}>
+        <h2 className="auth-heading">
           {isRegister ? 'Create an account' : 'Welcome back'}
         </h2>
-        <p style={{ fontSize: 13, color: 'var(--text3)', marginBottom: 28 }}>
+        <p className="auth-subtitle">
           {isRegister
             ? 'Join the peer skill exchange community.'
             : 'Sign in to continue to SkillX.'}
@@ -191,17 +158,7 @@ export default function Login({ onLoginSuccess }) {
 
           {/* Error message */}
           {error && (
-            <div style={{
-              background: 'var(--coral-bg)',
-              border: '1px solid rgba(255,107,107,0.2)',
-              borderRadius: 'var(--radius-sm)',
-              padding: '9px 12px',
-              fontSize: 12,
-              color: 'var(--coral)',
-              marginBottom: 14,
-            }}>
-              {error}
-            </div>
+            <div className="auth-error">{error}</div>
           )}
 
           <button
@@ -217,12 +174,9 @@ export default function Login({ onLoginSuccess }) {
         </form>
 
         {/* ── Toggle ── */}
-        <p style={{ fontSize: 13, color: 'var(--text3)', textAlign: 'center', marginTop: 20 }}>
+        <p className="auth-footer">
           {isRegister ? 'Already have an account? ' : "Don't have an account? "}
-          <span
-            style={{ color: 'var(--accent2)', cursor: 'pointer', fontWeight: 500 }}
-            onClick={switchMode}
-          >
+          <span className="auth-switch-link" onClick={switchMode}>
             {isRegister ? 'Sign in' : 'Register'}
           </span>
         </p>
