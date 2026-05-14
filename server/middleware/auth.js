@@ -10,7 +10,7 @@ const authMiddleware = (req, res, next) => {
         }
 
         // index.js'deki secret key ile aynı olmalı
-        const decoded = jwt.verify(token, "SKILLX_SECRET_KEY"); 
+        const decoded = jwt.verify(token, process.env.JWT_SECRET);
         req.user = decoded;
         next();
     } catch (err) {

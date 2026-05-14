@@ -38,6 +38,14 @@ export default function MessagesPage({
     if (initialActiveId) setActiveId(initialActiveId);
   }, [initialActiveId]);
 
+  // After a page refresh, conversations load asynchronously. Once they arrive,
+  // auto-select the first one if nothing is already selected so messages are fetched.
+  useEffect(() => {
+    if (!activeId && conversations.length > 0) {
+      setActiveId(conversations[0].id);
+    }
+  }, [conversations]);
+
   // Sync messages from parent (DB fetch, socket update, etc.)
   useEffect(() => {
     setLocalMessages(messagesProp);

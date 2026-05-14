@@ -12,7 +12,7 @@ import Login        from './pages/Login';
 import Avatar       from './components/Avatar';
 import Toast        from './components/Toast';
 
-import { NAV, USERS } from './data/mockData';
+import { NAV, USERS, ADMIN_USERS } from './data/mockData';
 
 const api = axios.create({ baseURL: 'http://localhost:5000' });
 api.interceptors.request.use((cfg) => {
@@ -398,8 +398,14 @@ export default function App() {
         );
       }
 
-      case 'admin':
-        return <AdminPage users={dbUsers} allUsers={[...dbUsers, ...USERS]} onFlagUser={handleFlagUser} onToast={showToast} />;
+      case 'admin': {
+        const dbEmails   = new Set(dbUsers.map((u) => (u.email ?? '').toLowerCase()));
+        const mergedAdminUsers = [
+          ...dbUsers,
+          ...ADMIN_USERS.filter((u) => !dbEmails.has((u.email ?? '').toLowerCase())),
+        ];
+        return <AdminPage users={mergedAdminUsers} allUsers={[...dbUsers, ...USERS]} onFlagUser={handleFlagUser} onToast={showToast} />;
+      }
 
       default:
         return <Dashboard users={combinedUsers} conversations={conversations} onNavigate={handleNavigate} onMessage={handleMessageUser} onViewProfile={handleViewProfile} />;
