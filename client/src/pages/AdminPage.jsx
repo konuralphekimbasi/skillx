@@ -41,7 +41,7 @@ export default function AdminPage({
   }
 
   const totalSessions =
-    platformStats?.totalSessions ?? users.reduce((acc, u) => acc + u.sessions, 0);
+    platformStats?.totalSessions ?? users.reduce((acc, u) => acc + (u.conversationCount ?? 0), 0);
   const flaggedCount = users.filter((u) => u.status === 'flagged').length;
 
   return (
@@ -74,7 +74,7 @@ export default function AdminPage({
         <table className="admin-table">
           <thead>
             <tr>
-              {['User', 'Department', 'Email', 'Sessions', 'Status', 'Action'].map((h) => (
+              {['User', 'Department', 'Email', 'Chats', 'Status', 'Action'].map((h) => (
                 <th key={h}>{h}</th>
               ))}
             </tr>
@@ -96,7 +96,7 @@ export default function AdminPage({
                   </td>
                   <td style={{ color: 'var(--text2)' }}>{u.dept}</td>
                   <td style={{ color: 'var(--text3)', fontSize: 12 }}>{u.email}</td>
-                  <td>{u.sessions ?? 0}</td>
+                  <td>{u.conversationCount ?? 0}</td>
                   <td>
                     <span className={`badge badge-${u.status}`}>{u.status}</span>
                   </td>

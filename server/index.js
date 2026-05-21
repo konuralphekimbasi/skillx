@@ -32,8 +32,9 @@ const messageRoutes  = require('./routes/messages');
 const reviewRoutes   = require('./routes/reviews');
 const adminRoutes    = require('./routes/admin');
 
-const User  = require('./models/User');
-const Skill = require('./models/Skill');
+const User         = require('./models/User');
+const Skill        = require('./models/Skill');
+const Conversation = require('./models/Conversation');
 
 app.use(cors());
 app.use(express.json());
@@ -55,26 +56,30 @@ app.get('/api/users', async (req, res) => {
   try {
     const users = await User
       .find({ role: { $ne: 'admin' } }, '-passwordHash')
-      .sort({ createdAt: -1 });
+      .sort({ createdAt: -1 })
+      .lean();
 
-    const shaped = users.map((u) => ({
-      _id         : u._id,
-      id          : String(u._id),
-      name        : u.name,
-      email       : u.email,
-      dept        : u.dept        || '',
-      bio         : u.bio         || '',
-      teach       : u.skillsTeach ?? [],
-      learn       : u.skillsLearn ?? [],
-      skillsTeach : u.skillsTeach ?? [],
-      skillsLearn : u.skillsLearn ?? [],
-      rating      : u.rating      ?? 0,
-      sessions    : u.sessions    ?? 0,
-      avatarColor : u.avatarColor || 'purple',
-      color       : u.avatarColor || 'purple',
-      role        : u.role,
-      status      : u.status      || 'active',
-      initials    : u.name.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase(),
+    const shaped = await Promise.all(users.map(async (u) => {
+      const conversationCount = await Conversation.countDocuments({ participants: u._id });
+      return {
+        _id               : u._id,
+        id                : String(u._id),
+        name              : u.name,
+        email             : u.email,
+        dept              : u.dept        || '',
+        bio               : u.bio         || '',
+        teach             : u.skillsTeach ?? [],
+        learn             : u.skillsLearn ?? [],
+        skillsTeach       : u.skillsTeach ?? [],
+        skillsLearn       : u.skillsLearn ?? [],
+        rating            : u.rating      ?? 0,
+        conversationCount,
+        avatarColor       : u.avatarColor || 'purple',
+        color             : u.avatarColor || 'purple',
+        role              : u.role,
+        status            : u.status      || 'active',
+        initials          : u.name.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase(),
+      };
     }));
 
     return res.json(shaped);

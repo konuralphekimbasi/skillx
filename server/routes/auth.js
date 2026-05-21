@@ -92,14 +92,8 @@ router.post('/login', async (req, res) => {
     if (!isMatch)
       return res.status(401).json({ message: 'Invalid email or password.' });
 
-    const updatedUser = await User.findByIdAndUpdate(
-      user._id,
-      { $inc: { sessions: 1 } },
-      { new: true }
-    );
-
-    const token = signToken(updatedUser);
-    return res.status(200).json({ token, user: safeUser(updatedUser) });
+    const token = signToken(user);
+    return res.status(200).json({ token, user: safeUser(user) });
   } catch (err) {
     console.error('[POST /api/auth/login]', err);
     return res.status(500).json({ message: 'Internal server error.' });
