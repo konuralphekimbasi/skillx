@@ -37,7 +37,7 @@ router.get('/users', authMiddleware, adminOnly, async (req, res) => {
 router.patch('/users/:id/status', authMiddleware, adminOnly, async (req, res) => {
   try {
     const { status } = req.body;
-    const valid = ['active', 'flagged', 'warning'];
+    const valid = ['active', 'warning', 'flagged', 'deactivated'];
     if (!valid.includes(status)) {
       return res.status(400).json({ message: 'Invalid status value.' });
     }

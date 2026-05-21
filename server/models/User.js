@@ -13,7 +13,7 @@ const UserSchema = new mongoose.Schema(
     dept         : { type: String,   default: '' },
     avatarColor  : { type: String,   default: 'purple', enum: ['purple', 'green', 'amber', 'coral'] },
     role         : { type: String,   default: 'student', enum: ['student', 'admin'] },
-    status       : { type: String,   default: 'active',  enum: ['active', 'flagged', 'warning'] },
+    status       : { type: String,   default: 'active',  enum: ['active', 'warning', 'flagged', 'deactivated'] },
   },
   { timestamps: true }
 );
