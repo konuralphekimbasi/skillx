@@ -194,6 +194,7 @@ export default function App() {
       return;
     }
     if (pageId !== 'profile') setSelectedUser(null);
+    if (pageId === 'admin') fetchUsers(); // always fetch fresh data when entering admin panel
     setPage(pageId);
   };
 

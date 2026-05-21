@@ -1,5 +1,5 @@
 // src/pages/AdminPage.jsx
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import Avatar from '../components/Avatar';
 
 /**
@@ -29,6 +29,9 @@ export default function AdminPage({
 }) {
   // Local copy so the UI updates optimistically without waiting for the server.
   const [users, setUsers] = useState(usersProp);
+
+  // Sync whenever App re-fetches (e.g. on admin panel navigation).
+  useEffect(() => { setUsers(usersProp); }, [usersProp]);
 
   function handleStatusChange(id, newStatus) {
     setUsers((prev) =>
@@ -93,7 +96,7 @@ export default function AdminPage({
                   </td>
                   <td style={{ color: 'var(--text2)' }}>{u.dept}</td>
                   <td style={{ color: 'var(--text3)', fontSize: 12 }}>{u.email}</td>
-                  <td>{u.sessions}</td>
+                  <td>{u.sessions ?? 0}</td>
                   <td>
                     <span className={`badge badge-${u.status}`}>{u.status}</span>
                   </td>
