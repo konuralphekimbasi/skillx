@@ -248,13 +248,16 @@ export default function App() {
   };
 
   // ── Admin ─────────────────────────────────────────────────────────────────
-  const handleFlagUser = async (userId) => {
+  const handleUpdateUserStatus = async (userId, newStatus) => {
     try {
-      await api.patch(`/api/admin/users/${userId}/status`, { status: 'flagged' });
-      await fetchUsers();
+      await api.patch(`/api/admin/users/${userId}/status`, { status: newStatus });
+      setDbUsers((prev) =>
+        prev.map((u) => String(u._id ?? u.id) === String(userId) ? { ...u, status: newStatus } : u)
+      );
+      showToast(`User status set to "${newStatus}".`);
     } catch (err) {
-      console.error('handleFlagUser:', err.message);
-      showToast('Could not flag user — try again.');
+      console.error('handleUpdateUserStatus:', err.message);
+      showToast('Could not update status — try again.');
     }
   };
 
@@ -442,7 +445,7 @@ export default function App() {
           ...dbUsers,
           ...ADMIN_USERS.filter((u) => !dbEmails.has((u.email ?? '').toLowerCase())),
         ];
-        return <AdminPage users={mergedAdminUsers} allUsers={[...dbUsers, ...USERS]} onFlagUser={handleFlagUser} onToast={showToast} />;
+        return <AdminPage users={mergedAdminUsers} allUsers={[...dbUsers, ...USERS]} onUpdateStatus={handleUpdateUserStatus} onToast={showToast} />;
       }
 
       default:

@@ -14,22 +14,27 @@ import Avatar from '../components/Avatar';
  *   onFlagUser  – (userId: number) => void — wire to PATCH /admin/users/:id
  *   onToast     – (message: string) => void
  */
+const STATUS_STYLES = {
+  active  : { background: 'rgba(34,197,94,0.12)',  border: '1px solid rgba(34,197,94,0.35)',  color: '#22c55e' },
+  warning : { background: 'rgba(251,191,36,0.12)', border: '1px solid rgba(251,191,36,0.35)', color: '#fbbf24' },
+  flagged : { background: 'rgba(239,68,68,0.12)',  border: '1px solid rgba(239,68,68,0.35)',  color: '#ef4444' },
+};
+
 export default function AdminPage({
   users: usersProp = [],
   allUsers = [],
   platformStats,
-  onFlagUser,
+  onUpdateStatus,
   onToast,
 }) {
   // Local copy so the UI updates optimistically without waiting for the server.
   const [users, setUsers] = useState(usersProp);
 
-  function handleFlag(id) {
+  function handleStatusChange(id, newStatus) {
     setUsers((prev) =>
-      prev.map((u) => (u.id === id ? { ...u, status: 'flagged' } : u))
+      prev.map((u) => (u.id === id ? { ...u, status: newStatus } : u))
     );
-    onFlagUser?.(id);
-    onToast?.('User has been flagged for review.');
+    onUpdateStatus?.(id, newStatus);
   }
 
   const totalSessions =
@@ -93,14 +98,27 @@ export default function AdminPage({
                     <span className={`badge badge-${u.status}`}>{u.status}</span>
                   </td>
                   <td>
-                    <button
-                      className="btn btn-outline"
-                      style={{ padding: '4px 12px', fontSize: 12 }}
-                      onClick={() => handleFlag(u.id)}
-                      disabled={u.status === 'flagged'}
+                    <select
+                      value={u.status}
+                      onChange={(e) => handleStatusChange(u.id, e.target.value)}
+                      style={{
+                        ...STATUS_STYLES[u.status] ?? STATUS_STYLES.active,
+                        borderRadius    : 8,
+                        padding         : '4px 10px',
+                        fontSize        : 12,
+                        fontWeight      : 500,
+                        cursor          : 'pointer',
+                        outline         : 'none',
+                        appearance      : 'none',
+                        WebkitAppearance: 'none',
+                        backdropFilter  : 'blur(4px)',
+                        minWidth        : 100,
+                      }}
                     >
-                      {u.status === 'flagged' ? 'Flagged' : 'Flag'}
-                    </button>
+                      <option value="active">Active</option>
+                      <option value="warning">Warning</option>
+                      <option value="flagged">Flagged</option>
+                    </select>
                   </td>
                 </tr>
               );
