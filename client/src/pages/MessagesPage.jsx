@@ -6,15 +6,15 @@ import Avatar from '../components/Avatar';
  * MessagesPage
  *
  * Props:
- *   conversations    – [{ id, userId, lastMessage, time, unread, peerUser? }]
- *   messages         – { [convId]: Message[] }
- *   users            – full user list for resolving userId → user object
- *   currentUser      – logged-in user object
- *   initialActiveId  – pre-select this conv when the page mounts (Feature 5)
- *   onSendMessage    – (convId, text) => void
- *   onMarkRead       – (convId) => void          (Feature 4)
- *   onViewProfile    – (userObj) => void          (Feature 2)
- *   onFetchMessages  – (convId) => void           (Feature 3 — load from DB)
+ * conversations    – [{ id, userId, lastMessage, time, unread, peerUser? }]
+ * messages         – { [convId]: Message[] }
+ * users            – full user list for resolving userId → user object
+ * currentUser      – logged-in user object
+ * initialActiveId  – pre-select this conv when the page mounts (Feature 5)
+ * onSendMessage    – (convId, text) => void
+ * onMarkRead       – (convId) => void          (Feature 4)
+ * onViewProfile    – (userObj) => void          (Feature 2)
+ * onFetchMessages  – (convId) => void           (Feature 3 — load from DB)
  */
 export default function MessagesPage({
   conversations    = [],
@@ -127,7 +127,7 @@ export default function MessagesPage({
                 style={{ cursor: 'pointer', flexShrink: 0 }}
                 title={`View ${convUser.name}'s profile`}
               >
-                <Avatar user={convUser} size={40} />
+                <Avatar user={{ ...convUser, initials: convUser?.name?.charAt(0)?.toUpperCase() || 'U', color: convUser?.avatarColor || 'purple' }} size={40} />
               </div>
 
               <div className="conv-info">
@@ -164,7 +164,7 @@ export default function MessagesPage({
               style={{ cursor: 'pointer' }}
               title={`View ${peer.name}'s profile`}
             >
-              <Avatar user={peer} size={40} />
+              <Avatar user={{ ...peer, initials: peer?.name?.charAt(0)?.toUpperCase() || 'U', color: peer?.avatarColor || 'purple' }} size={40} />
             </div>
 
             <div>
@@ -209,7 +209,7 @@ export default function MessagesPage({
                       style={{ cursor: 'pointer', flexShrink: 0 }}
                       title={`View ${sender.name}'s profile`}
                     >
-                      <Avatar user={sender} size={32} />
+                      <Avatar user={{ ...sender, initials: sender?.name?.charAt(0)?.toUpperCase() || 'U', color: sender?.avatarColor || 'purple' }} size={32} />
                     </div>
                   )}
                   <div>
