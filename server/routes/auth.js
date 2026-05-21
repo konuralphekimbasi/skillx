@@ -32,7 +32,8 @@ function safeUser(user) {
     rating      : user.rating,
     sessions    : user.sessions,
     avatarColor : user.avatarColor,
-    role        : user.role,           // Task 1 — included in response
+    role        : user.role,
+    status      : user.status,
     initials    : user.name.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase(),
     color       : user.avatarColor ?? 'purple',
   };
@@ -91,6 +92,9 @@ router.post('/login', async (req, res) => {
     const isMatch = await bcrypt.compare(password, user.passwordHash);
     if (!isMatch)
       return res.status(401).json({ message: 'Invalid email or password.' });
+
+    if (user.status === 'deactivated')
+      return res.status(403).json({ message: 'Your account has been deactivated. Please contact an administrator.' });
 
     const token = signToken(user);
     return res.status(200).json({ token, user: safeUser(user) });

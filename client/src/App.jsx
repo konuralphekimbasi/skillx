@@ -59,9 +59,16 @@ export default function App() {
         const normalised = normaliseUser(freshUser);
         setUser(normalised);
         localStorage.setItem('user', JSON.stringify(normalised));
+        if (normalised.status === 'warning') {
+          showToast('Warning: Your account has received an administrative warning. Please follow the community guidelines.');
+        }
       } catch (err) {
         console.error('Bootstrap user fetch failed, using cached data:', err.message);
-        setUser(normaliseUser(saved));
+        const normalised = normaliseUser(saved);
+        setUser(normalised);
+        if (normalised.status === 'warning') {
+          showToast('Warning: Your account has received an administrative warning. Please follow the community guidelines.');
+        }
       }
 
       fetchUsers();
@@ -551,6 +558,9 @@ export default function App() {
           onLoginSuccess={(u) => {
             const normalised = normaliseUser(u);
             setUser(normalised);
+            if (normalised.status === 'warning') {
+              showToast('Warning: Your account has received an administrative warning. Please follow the community guidelines.');
+            }
             fetchUsers();
             fetchConversations(normalised._id ?? normalised.id);
           }}
