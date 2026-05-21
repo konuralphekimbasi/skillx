@@ -97,10 +97,19 @@ export default function App() {
       );
     }
 
+    function handleConversationDeleted({ conversationId }) {
+      const convId = String(conversationId);
+      setConversations((prev) => prev.filter((c) => String(c.id) !== convId));
+      setMessages((prev) => { const next = { ...prev }; delete next[convId]; return next; });
+      setActiveConvId((prev) => (String(prev) === convId ? null : prev));
+    }
+
     s.on('new-message', handleNewMessage);
+    s.on('conversation-deleted', handleConversationDeleted);
 
     return () => {
       s.off('new-message', handleNewMessage);
+      s.off('conversation-deleted', handleConversationDeleted);
       s.disconnect();
       socketRef.current = null;
     };
@@ -298,6 +307,20 @@ export default function App() {
     api.patch(`/api/conversations/${convId}/read`).catch(() => {});
   };
 
+  const handleDeleteConversation = async (convId) => {
+    // Optimistic removal
+    setConversations((prev) => prev.filter((c) => c.id !== convId));
+    setMessages((prev) => { const next = { ...prev }; delete next[convId]; return next; });
+    if (activeConvId === convId) setActiveConvId(null);
+
+    if (String(convId).startsWith('temp_')) return; // temp convs have no DB record
+    try {
+      await api.delete(`/api/conversations/${convId}`);
+    } catch (err) {
+      console.error('handleDeleteConversation:', err.message);
+    }
+  };
+
   const handleMessageUser = (peerUser) => {
     const peerId = peerUser._id ?? peerUser.id;
     let conv = conversations.find((c) =>
@@ -390,6 +413,7 @@ export default function App() {
             onMarkRead={handleMarkRead}
             onViewProfile={handleViewProfile}
             onFetchMessages={fetchMessages}
+            onDeleteConversation={handleDeleteConversation}
           />
         );
 

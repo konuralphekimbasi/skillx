@@ -255,6 +255,38 @@ router.patch('/conversations/:id/read', authMiddleware, async (req, res) => {
   }
 });
 
+// ─────────────────────────────────────────────────────────────────────────────
+// DELETE /api/conversations/:id
+// ─────────────────────────────────────────────────────────────────────────────
+router.delete('/conversations/:id', authMiddleware, async (req, res) => {
+  try {
+    const conv = await Conversation.findById(req.params.id);
+    if (!conv) return res.status(404).json({ message: 'Conversation not found.' });
+
+    const isParticipant = conv.participants.some((p) => String(p) === String(req.user.id));
+    if (!isParticipant) return res.status(403).json({ message: 'Forbidden.' });
+
+    await Message.deleteMany({ conversationId: req.params.id });
+    await Conversation.findByIdAndDelete(req.params.id);
+
+    const io          = req.app.get('io');
+    const onlineUsers = req.app.get('onlineUsers');
+    if (io && onlineUsers) {
+      conv.participants
+        .filter((p) => String(p) !== String(req.user.id))
+        .forEach((peerId) => {
+          const socketId = onlineUsers.get(String(peerId));
+          if (socketId) io.to(socketId).emit('conversation-deleted', { conversationId: req.params.id });
+        });
+    }
+
+    return res.json({ ok: true });
+  } catch (err) {
+    console.error('[DELETE /api/conversations/:id]', err);
+    return res.status(500).json({ message: 'Server error.' });
+  }
+});
+
 // ── Utility ───────────────────────────────────────────────────────────────────
 function formatTime(date) {
   if (!date) return '';

@@ -2,6 +2,16 @@
 import { useState, useEffect, useRef } from 'react';
 import Avatar from '../components/Avatar';
 
+// ── AKILLI BAŞ HARF BULUCU ──
+function getInitials(name) {
+  if (!name) return 'U';
+  const parts = name.trim().split(/\s+/);
+  if (parts.length > 1) {
+    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+  }
+  return parts[0].substring(0, 2).toUpperCase();
+}
+
 /**
  * MessagesPage
  *
@@ -17,15 +27,16 @@ import Avatar from '../components/Avatar';
  * onFetchMessages  – (convId) => void           (Feature 3 — load from DB)
  */
 export default function MessagesPage({
-  conversations    = [],
-  messages         : messagesProp = {},
-  users            = [],
+  conversations        = [],
+  messages             : messagesProp = {},
+  users                = [],
   currentUser,
-  initialActiveId  = null,
+  initialActiveId      = null,
   onSendMessage,
   onMarkRead,
   onViewProfile,
   onFetchMessages,
+  onDeleteConversation,
 }) {
   const firstId = initialActiveId ?? conversations[0]?.id ?? null;
   const [activeId,    setActiveId]    = useState(firstId);
@@ -127,7 +138,7 @@ export default function MessagesPage({
                 style={{ cursor: 'pointer', flexShrink: 0 }}
                 title={`View ${convUser.name}'s profile`}
               >
-                <Avatar user={{ ...convUser, initials: convUser?.name?.charAt(0)?.toUpperCase() || 'U', color: convUser?.avatarColor || 'purple' }} size={40} />
+                <Avatar user={{ ...convUser, initials: getInitials(convUser?.name), color: convUser?.avatarColor || 'purple' }} size={40} />
               </div>
 
               <div className="conv-info">
@@ -164,7 +175,7 @@ export default function MessagesPage({
               style={{ cursor: 'pointer' }}
               title={`View ${peer.name}'s profile`}
             >
-              <Avatar user={{ ...peer, initials: peer?.name?.charAt(0)?.toUpperCase() || 'U', color: peer?.avatarColor || 'purple' }} size={40} />
+              <Avatar user={{ ...peer, initials: getInitials(peer?.name), color: peer?.avatarColor || 'purple' }} size={40} />
             </div>
 
             <div>
@@ -188,6 +199,39 @@ export default function MessagesPage({
               >
                 View Profile
               </button>
+              <button
+                style={{
+                  display        : 'flex',
+                  alignItems     : 'center',
+                  gap            : 5,
+                  padding        : '5px 12px',
+                  fontSize       : 12,
+                  flex           : 'none',
+                  border         : '1px solid rgba(239,68,68,0.4)',
+                  borderRadius   : 8,
+                  background     : 'rgba(239,68,68,0.08)',
+                  color          : '#ef4444',
+                  cursor         : 'pointer',
+                  backdropFilter : 'blur(4px)',
+                  transition     : 'background 0.15s, border-color 0.15s',
+                }}
+                onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(239,68,68,0.18)'; e.currentTarget.style.borderColor = 'rgba(239,68,68,0.7)'; }}
+                onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(239,68,68,0.08)'; e.currentTarget.style.borderColor = 'rgba(239,68,68,0.4)'; }}
+                onClick={() => {
+                  if (window.confirm('Are you sure you want to permanently delete this chat for both users?')) {
+                    onDeleteConversation?.(activeId);
+                  }
+                }}
+                aria-label="Delete conversation"
+              >
+                <svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                  <polyline points="3 6 5 6 21 6" />
+                  <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                  <path d="M10 11v6M14 11v6" />
+                  <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+                </svg>
+                Delete Chat
+              </button>
             </div>
           </div>
 
@@ -209,7 +253,7 @@ export default function MessagesPage({
                       style={{ cursor: 'pointer', flexShrink: 0 }}
                       title={`View ${sender.name}'s profile`}
                     >
-                      <Avatar user={{ ...sender, initials: sender?.name?.charAt(0)?.toUpperCase() || 'U', color: sender?.avatarColor || 'purple' }} size={32} />
+                      <Avatar user={{ ...sender, initials: getInitials(sender?.name), color: sender?.avatarColor || 'purple' }} size={32} />
                     </div>
                   )}
                   <div>
