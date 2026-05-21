@@ -73,10 +73,11 @@ export default function MessagesPage({
   // ── helpers ────────────────────────────────────────────────────────────────
 
   function resolveUser(conv) {
-    // peerUser may be embedded directly on temp conversations (Feature 5)
+    // peerUser is now embedded by the backend; temp_ convs set it via Feature 5
     if (conv.peerUser) return conv.peerUser;
-    const peerId = conv.userId ?? conv.peerId;
-    return users.find((u) => String(u._id ?? u.id) === String(peerId));
+    const peerId = String(conv.userId ?? conv.peerId ?? '');
+    if (!peerId) return null;
+    return users.find((u) => String(u._id ?? u.id) === peerId) ?? null;
   }
 
   function handleSend() {

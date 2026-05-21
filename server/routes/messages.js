@@ -12,6 +12,7 @@
 //   PATCH  /api/conversations/:id/read       – mark as read
 
 const express        = require('express');
+const mongoose       = require('mongoose');
 const Conversation   = require('../models/Conversation');
 const Message        = require('../models/Message');
 const User           = require('../models/User');
@@ -116,11 +117,25 @@ router.get('/conversations/:userId', authMiddleware, async (req, res) => {
       .sort({ lastMessageAt: -1 })
       .lean();
 
+    // Collect unique peer IDs so we can fetch them in one query
+    const peerIdStrings = [...new Set(
+      convs
+        .map((c) => c.participants.find((p) => String(p) !== String(userId)))
+        .filter(Boolean)
+        .map(String)
+    )];
+
+    const peerDocs  = await User.find({ _id: { $in: peerIdStrings } }).select('-passwordHash').lean();
+    const peerMap   = Object.fromEntries(peerDocs.map((u) => [String(u._id), u]));
+
     const shaped = convs.map((c) => {
-      const peerId = c.participants.find((p) => String(p) !== String(userId));
+      const peerObjId = c.participants.find((p) => String(p) !== String(userId));
+      const peerIdStr = String(peerObjId);
+      const peerUser  = peerMap[peerIdStr] ?? null;
       return {
-        id          : c._id,
-        userId      : peerId,
+        id          : String(c._id),
+        userId      : peerIdStr,
+        peerUser,
         lastMessage : c.lastMessage,
         time        : formatTime(c.lastMessageAt),
         unread      : c.unreadBy.some((id) => String(id) === String(userId)),
@@ -172,7 +187,11 @@ router.post('/messages', authMiddleware, async (req, res) => {
     let conv;
     if (String(conversationId).startsWith('temp_')) {
       const peerId = String(conversationId).replace('temp_', '');
-      conv = await Conversation.findOne({ participants: { $all: [senderId, peerId] } });
+      // Cast to ObjectId so the $all query matches Mongoose-stored ObjectId participants
+      const toObjId = (id) => mongoose.Types.ObjectId.isValid(id) ? new mongoose.Types.ObjectId(id) : id;
+      const sId = toObjId(senderId);
+      const pId = toObjId(peerId);
+      conv = await Conversation.findOne({ participants: { $all: [sId, pId] } });
       if (!conv) {
         conv = await Conversation.create({
           participants  : [senderId, peerId],
