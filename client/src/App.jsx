@@ -44,7 +44,6 @@ export default function App() {
   const [reviewsMap,    setReviewsMap]    = useState({});
   const socketRef = useRef(null);
 
-  // ── Bootstrap ─────────────────────────────────────────────────────────────
   useEffect(() => {
     const bootstrap = async () => {
       const savedRaw = localStorage.getItem('user');
@@ -77,10 +76,8 @@ export default function App() {
     bootstrap();
   }, []);
 
-  // ── Socket.io ─────────────────────────────────────────────────────────────
   const myIdForSocket = user ? String(user._id ?? user.id) : null;
-  // Keep a ref so the socket handler always reads the latest user id without
-  // needing to re-register the listener or re-run the effect.
+  // ref so socket handlers always see the latest id without re-registering
   const myIdRef = useRef(myIdForSocket);
   useEffect(() => { myIdRef.current = myIdForSocket; }, [myIdForSocket]);
 
@@ -122,7 +119,6 @@ export default function App() {
     };
   }, [myIdForSocket]);
 
-  // ── Helpers ───────────────────────────────────────────────────────────────
   function normaliseUser(u) {
     if (!u) return u;
     return {
@@ -135,7 +131,6 @@ export default function App() {
     };
   }
 
-  // ── Data fetchers ─────────────────────────────────────────────────────────
   const fetchUsers = async () => {
     try {
       const { data } = await api.get('/api/users');
@@ -174,13 +169,11 @@ export default function App() {
     }
   }, []);
 
-  // ── Toast ─────────────────────────────────────────────────────────────────
   const showToast = (msg) => {
     setToast(msg);
     setTimeout(() => setToast(null), 3000);
   };
 
-  // ── Auth ──────────────────────────────────────────────────────────────────
   const handleLogout = () => {
     localStorage.removeItem('token');
     localStorage.removeItem('user');
@@ -188,7 +181,6 @@ export default function App() {
     window.location.reload();
   };
 
-  // ── Navigation ────────────────────────────────────────────────────────────
   const handleViewProfile = (peerUser) => {
     setSelectedUser(peerUser);
     setPage('profile');
@@ -201,11 +193,10 @@ export default function App() {
       return;
     }
     if (pageId !== 'profile') setSelectedUser(null);
-    if (pageId === 'admin') fetchUsers(); // always fetch fresh data when entering admin panel
+    if (pageId === 'admin') fetchUsers();
     setPage(pageId);
   };
 
-  // ── Skills persistence ────────────────────────────────────────────────────
   const handleSaveSkills = async (updated) => {
     if (!user) return;
     const userId = user._id ?? user.id;
@@ -255,7 +246,6 @@ export default function App() {
     }
   };
 
-  // ── Admin ─────────────────────────────────────────────────────────────────
   const handleUpdateUserStatus = async (userId, newStatus) => {
     try {
       await api.patch(`/api/admin/users/${userId}/status`, { status: newStatus });
@@ -269,7 +259,6 @@ export default function App() {
     }
   };
 
-  // ── Messaging ─────────────────────────────────────────────────────────────
   const handleSendMessage = async (convId, text) => {
     const userId = user?._id ?? user?.id;
     const newMsg = {
@@ -319,12 +308,11 @@ export default function App() {
   };
 
   const handleDeleteConversation = async (convId) => {
-    // Optimistic removal
     setConversations((prev) => prev.filter((c) => c.id !== convId));
     setMessages((prev) => { const next = { ...prev }; delete next[convId]; return next; });
     if (activeConvId === convId) setActiveConvId(null);
 
-    if (String(convId).startsWith('temp_')) return; // temp convs have no DB record
+    if (String(convId).startsWith('temp_')) return;
     try {
       await api.delete(`/api/conversations/${convId}`);
     } catch (err) {
@@ -356,7 +344,6 @@ export default function App() {
     setPage('messages');
   };
 
-  // ── Derived state ─────────────────────────────────────────────────────────
   const myId = String(user?._id ?? user?.id ?? '');
 
   const combinedUsers = [...dbUsers, ...USERS]
@@ -380,7 +367,6 @@ export default function App() {
       ? `${selectedUser.name}'s Profile`
       : PAGE_TITLES[page];
 
-  // ── Page renderer ─────────────────────────────────────────────────────────
   const renderPage = () => {
     if (!user) return null;
 
@@ -448,7 +434,7 @@ export default function App() {
       }
 
       case 'admin': {
-        const dbEmails   = new Set(dbUsers.map((u) => (u.email ?? '').toLowerCase()));
+        const dbEmails = new Set(dbUsers.map((u) => (u.email ?? '').toLowerCase()));
         const mergedAdminUsers = [
           ...dbUsers,
           ...ADMIN_USERS.filter((u) => !dbEmails.has((u.email ?? '').toLowerCase())),

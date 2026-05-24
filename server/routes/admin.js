@@ -11,7 +11,7 @@ function adminOnly(req, res, next) {
   next();
 }
 
-// GET /api/admin/users  — full user list for the admin panel
+// GET /api/admin/users
 router.get('/users', authMiddleware, adminOnly, async (req, res) => {
   try {
     const users = await User.find({}, '-passwordHash').sort({ createdAt: -1 });
@@ -33,7 +33,7 @@ router.get('/users', authMiddleware, adminOnly, async (req, res) => {
   }
 });
 
-// PATCH /api/admin/users/:id/status  — flag / unflag a user
+// PATCH /api/admin/users/:id/status
 router.patch('/users/:id/status', authMiddleware, adminOnly, async (req, res) => {
   try {
     const { status } = req.body;

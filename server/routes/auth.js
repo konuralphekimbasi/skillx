@@ -1,7 +1,3 @@
-// server/routes/auth.js  (updated — role included in token and response)
-// Task 1: The JWT payload now carries { id, email, role } so authMiddleware
-// and the frontend both have access to the user's role without an extra DB call.
-
 const express = require('express');
 const bcrypt  = require('bcryptjs');
 const jwt     = require('jsonwebtoken');
@@ -11,7 +7,7 @@ const router = express.Router();
 
 function signToken(user) {
   return jwt.sign(
-    { id: user._id, email: user.email, role: user.role },   // role in payload
+    { id: user._id, email: user.email, role: user.role },
     process.env.JWT_SECRET,
     { expiresIn: '24h' }
   );
@@ -61,8 +57,6 @@ router.post('/register', async (req, res) => {
 
     const passwordHash = await bcrypt.hash(password, 10);
 
-    // Task 4: if this is the designated admin email, assign admin role.
-    // All other registrations default to 'student' via the schema default.
     const role = email.toLowerCase() === process.env.ADMIN_EMAIL?.toLowerCase()
       ? 'admin'
       : 'student';

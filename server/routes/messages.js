@@ -1,16 +1,3 @@
-// server/routes/messages.js  (updated — adds PATCH /api/users/:id/profile)
-//
-// Mounted in index.js as:  app.use('/api', messageRoutes)
-//
-// All resolved public URLs:
-//   GET    /api/users/:id                    – fetch fresh user data
-//   PATCH  /api/users/:id/skills             – update skillsTeach / skillsLearn
-//   PATCH  /api/users/:id/profile            – update bio + dept  [NEW — Task 2]
-//   GET    /api/conversations/:userId        – list conversations
-//   GET    /api/messages/:conversationId     – fetch messages
-//   POST   /api/messages                     – send a message
-//   PATCH  /api/conversations/:id/read       – mark as read
-
 const express        = require('express');
 const mongoose       = require('mongoose');
 const Conversation   = require('../models/Conversation');
@@ -20,9 +7,7 @@ const authMiddleware = require('../middleware/auth');
 
 const router = express.Router();
 
-// ─────────────────────────────────────────────────────────────────────────────
 // GET /api/users/:id
-// ─────────────────────────────────────────────────────────────────────────────
 router.get('/users/:id', authMiddleware, async (req, res) => {
   try {
     const user = await User.findById(req.params.id).select('-passwordHash');
@@ -34,10 +19,7 @@ router.get('/users/:id', authMiddleware, async (req, res) => {
   }
 });
 
-// ─────────────────────────────────────────────────────────────────────────────
 // PATCH /api/users/:id/skills
-// Body: { skillsTeach: string[], skillsLearn: string[] }
-// ─────────────────────────────────────────────────────────────────────────────
 router.patch('/users/:id/skills', authMiddleware, async (req, res) => {
   try {
     if (req.user.id !== req.params.id) {
@@ -63,24 +45,14 @@ router.patch('/users/:id/skills', authMiddleware, async (req, res) => {
   }
 });
 
-// ─────────────────────────────────────────────────────────────────────────────
-// PATCH /api/users/:id/profile                              [NEW — Task 2]
-// Body: { bio?: string, dept?: string }
-//
-// Allows users to update their bio and department.
-// Ownership check: only the account owner can update their own profile.
-// Strips unknown fields — only bio and dept are accepted.
-// ─────────────────────────────────────────────────────────────────────────────
+// PATCH /api/users/:id/profile
 router.patch('/users/:id/profile', authMiddleware, async (req, res) => {
   try {
-    // Ownership check
     if (req.user.id !== req.params.id) {
       return res.status(403).json({ message: 'Forbidden: you can only edit your own profile.' });
     }
 
     const { bio, dept, avatarColor } = req.body;
-
-    // Build the update object with only provided fields
     const VALID_COLORS = ['purple', 'green', 'amber', 'coral'];
     const updateFields = {};
     if (bio         !== undefined) updateFields.bio         = String(bio).trim();
@@ -106,9 +78,7 @@ router.patch('/users/:id/profile', authMiddleware, async (req, res) => {
   }
 });
 
-// ─────────────────────────────────────────────────────────────────────────────
 // GET /api/conversations/:userId
-// ─────────────────────────────────────────────────────────────────────────────
 router.get('/conversations/:userId', authMiddleware, async (req, res) => {
   try {
     const { userId } = req.params;
@@ -117,7 +87,6 @@ router.get('/conversations/:userId', authMiddleware, async (req, res) => {
       .sort({ lastMessageAt: -1 })
       .lean();
 
-    // Collect unique peer IDs so we can fetch them in one query
     const peerIdStrings = [...new Set(
       convs
         .map((c) => c.participants.find((p) => String(p) !== String(userId)))
@@ -125,8 +94,8 @@ router.get('/conversations/:userId', authMiddleware, async (req, res) => {
         .map(String)
     )];
 
-    const peerDocs  = await User.find({ _id: { $in: peerIdStrings } }).select('-passwordHash').lean();
-    const peerMap   = Object.fromEntries(peerDocs.map((u) => [String(u._id), u]));
+    const peerDocs = await User.find({ _id: { $in: peerIdStrings } }).select('-passwordHash').lean();
+    const peerMap  = Object.fromEntries(peerDocs.map((u) => [String(u._id), u]));
 
     const shaped = convs.map((c) => {
       const peerObjId = c.participants.find((p) => String(p) !== String(userId));
@@ -149,9 +118,7 @@ router.get('/conversations/:userId', authMiddleware, async (req, res) => {
   }
 });
 
-// ─────────────────────────────────────────────────────────────────────────────
 // GET /api/messages/:conversationId
-// ─────────────────────────────────────────────────────────────────────────────
 router.get('/messages/:conversationId', authMiddleware, async (req, res) => {
   try {
     const msgs = await Message
@@ -174,9 +141,7 @@ router.get('/messages/:conversationId', authMiddleware, async (req, res) => {
   }
 });
 
-// ─────────────────────────────────────────────────────────────────────────────
 // POST /api/messages
-// ─────────────────────────────────────────────────────────────────────────────
 router.post('/messages', authMiddleware, async (req, res) => {
   try {
     let { conversationId, senderId, text } = req.body;
@@ -187,11 +152,9 @@ router.post('/messages', authMiddleware, async (req, res) => {
     let conv;
     if (String(conversationId).startsWith('temp_')) {
       const peerId = String(conversationId).replace('temp_', '');
-      // Cast to ObjectId so the $all query matches Mongoose-stored ObjectId participants
+      // Cast to ObjectId so $all matches stored ObjectId participants
       const toObjId = (id) => mongoose.Types.ObjectId.isValid(id) ? new mongoose.Types.ObjectId(id) : id;
-      const sId = toObjId(senderId);
-      const pId = toObjId(peerId);
-      conv = await Conversation.findOne({ participants: { $all: [sId, pId] } });
+      conv = await Conversation.findOne({ participants: { $all: [toObjId(senderId), toObjId(peerId)] } });
       if (!conv) {
         conv = await Conversation.create({
           participants  : [senderId, peerId],
@@ -223,7 +186,6 @@ router.post('/messages', authMiddleware, async (req, res) => {
       time           : formatTime(msg.createdAt),
     };
 
-    // REQ-11: Push new-message to all other participants via Socket.io
     const io          = req.app.get('io');
     const onlineUsers = req.app.get('onlineUsers');
     if (io && onlineUsers) {
@@ -240,9 +202,7 @@ router.post('/messages', authMiddleware, async (req, res) => {
   }
 });
 
-// ─────────────────────────────────────────────────────────────────────────────
 // PATCH /api/conversations/:id/read
-// ─────────────────────────────────────────────────────────────────────────────
 router.patch('/conversations/:id/read', authMiddleware, async (req, res) => {
   try {
     await Conversation.findByIdAndUpdate(req.params.id, {
@@ -255,9 +215,7 @@ router.patch('/conversations/:id/read', authMiddleware, async (req, res) => {
   }
 });
 
-// ─────────────────────────────────────────────────────────────────────────────
 // DELETE /api/conversations/:id
-// ─────────────────────────────────────────────────────────────────────────────
 router.delete('/conversations/:id', authMiddleware, async (req, res) => {
   try {
     const conv = await Conversation.findById(req.params.id);
@@ -287,7 +245,6 @@ router.delete('/conversations/:id', authMiddleware, async (req, res) => {
   }
 });
 
-// ── Utility ───────────────────────────────────────────────────────────────────
 function formatTime(date) {
   if (!date) return '';
   const d       = new Date(date);

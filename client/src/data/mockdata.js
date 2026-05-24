@@ -1,10 +1,4 @@
-// src/data/mockData.js
-// Replace API-facing data with real calls in production.
-// Mock users are used for the Discover page when no DB users are available.
-
-// ── Task 3 & 4: USERS array — 6 original + 6 new diverse peers + 1 admin ────
 export const USERS = [
-  // ── Original 6 ──────────────────────────────────────────────────────────
   {
     id: 1, name: 'Asel Nur', initials: 'AN',
     dept: 'Computer Engineering', color: 'purple',
@@ -54,7 +48,6 @@ export const USERS = [
     learn: ['Python', 'Web Design', 'Excel'],
   },
 
-  // ── Task 3: 6 new realistic peers ───────────────────────────────────────
   {
     id: 7, name: 'Selin Yılmaz', initials: 'SY',
     dept: 'Industrial Design', color: 'amber',
@@ -104,11 +97,6 @@ export const USERS = [
     learn: ['React', 'Pandas', 'Tableau'],
   },
 
-  // ── Task 4: Admin account ────────────────────────────────────────────────
-  // NOTE: This entry is used only for sidebar display in the Discover page
-  // when the DB is unavailable.  Real admin authentication is handled by the
-  // backend (role: 'admin' field on the User document in MongoDB).
-  // The admin is excluded from the peer grid by the combinedUsers filter in App.jsx.
   {
     id: 0, name: 'System Admin', initials: 'SA',
     dept: 'Administration', color: 'coral',
@@ -120,7 +108,6 @@ export const USERS = [
   },
 ];
 
-// ── Conversations & Messages (mock — replaced by DB data once logged in) ─────
 export const CONVERSATIONS = [
   { id: 1, userId: 3, lastMessage: 'Sure! How about Tuesday at 3pm?', time: '2m ago', unread: true },
   { id: 2, userId: 5, lastMessage: 'Thanks for the React session yesterday!', time: '1h ago', unread: false },
@@ -167,7 +154,6 @@ export const ADMIN_USERS = [
   { id: 12, name: 'Burak Çelik',      email: 'burak.c@okan.edu.tr',    dept: 'Management Info. Systems',    sessions: 15, conversationCount:  7, status: 'active'  },
 ];
 
-// NAV — admin item has requiresAdmin: true so App.jsx can filter it
 export const NAV = [
   { id: 'dashboard', label: 'Dashboard',      icon: '◈' },
   { id: 'search',    label: 'Discover Skills', icon: '◎' },

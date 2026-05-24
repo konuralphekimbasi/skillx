@@ -1,19 +1,6 @@
-// src/pages/AdminPage.jsx
 import { useState, useEffect } from 'react';
 import Avatar from '../components/Avatar';
 
-/**
- * AdminPage
- *
- * Props:
- *   users       – array of admin user records:
- *                 { id, name, email, dept, sessions, status: 'active'|'flagged'|'warning' }
- *   allUsers    – full user list (for resolving avatars by id)
- *   platformStats – optional override for the summary cards:
- *                 { totalSessions }  — computed from `users` if omitted
- *   onFlagUser  – (userId: number) => void — wire to PATCH /admin/users/:id
- *   onToast     – (message: string) => void
- */
 const STATUS_STYLES = {
   active      : { background: 'rgba(34,197,94,0.12)',   border: '1px solid rgba(34,197,94,0.35)',   color: '#22c55e' },
   warning     : { background: 'rgba(251,191,36,0.12)',  border: '1px solid rgba(251,191,36,0.35)',  color: '#fbbf24' },
@@ -24,15 +11,12 @@ const STATUS_STYLES = {
 export default function AdminPage({
   users: usersProp = [],
   allUsers = [],
-  platformStats,
   onUpdateStatus,
   onToast,
 }) {
-  // Local copy so the UI updates optimistically without waiting for the server.
   const [users,        setUsers]        = useState(usersProp);
   const [filterStatus, setFilterStatus] = useState('all');
 
-  // Sync whenever App re-fetches (e.g. on admin panel navigation).
   useEffect(() => { setUsers(usersProp); }, [usersProp]);
 
   function handleStatusChange(id, newStatus) {
@@ -42,13 +26,12 @@ export default function AdminPage({
     onUpdateStatus?.(id, newStatus);
   }
 
-  const totalChats   = platformStats?.totalSessions ?? users.reduce((acc, u) => acc + (u.conversationCount ?? 0), 0);
+  const totalChats   = users.reduce((acc, u) => acc + (u.conversationCount ?? 0), 0);
   const flaggedCount = users.filter((u) => u.status === 'flagged').length;
   const visibleUsers = filterStatus === 'all' ? users : users.filter((u) => u.status === filterStatus);
 
   return (
     <div className="content">
-      {/* ── Summary stats ── */}
       <div className="stats-grid" style={{ gridTemplateColumns: 'repeat(3,1fr)', marginBottom: 28 }}>
         <div
           className="stat-card purple"
@@ -75,7 +58,6 @@ export default function AdminPage({
         </div>
       </div>
 
-      {/* ── User table ── */}
       <div className="section-header">
         <div className="section-title">User Management</div>
         {filterStatus !== 'all' && (
@@ -104,7 +86,6 @@ export default function AdminPage({
           <tbody>
             {visibleUsers.map((u) => {
               const isDeactivated = u.status === 'deactivated';
-              // Try to find the full user object for the avatar; fall back to a stub.
               const fullUser = allUsers.find((x) => x.id === u.id) ?? {
                 initials: u.name.split(' ').map((n) => n[0]).join('').slice(0, 2),
                 color: 'purple',

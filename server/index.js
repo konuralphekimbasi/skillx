@@ -10,7 +10,6 @@ const app    = express();
 const server = http.createServer(app);
 const io     = new Server(server, { cors: { origin: '*' } });
 
-// Track online users: userId → socket.id
 const onlineUsers = new Map();
 
 io.on('connection', (socket) => {
@@ -22,7 +21,6 @@ io.on('connection', (socket) => {
   });
 });
 
-// Make io and onlineUsers accessible inside route handlers
 app.set('io', io);
 app.set('onlineUsers', onlineUsers);
 
@@ -46,12 +44,12 @@ mongoose
 
 app.get('/', (_req, res) => res.send('SkillX API is running!'));
 
-app.use('/api/auth',   authRoutes);
-app.use('/api',        messageRoutes);
-app.use('/api',        reviewRoutes);
-app.use('/api/admin',  adminRoutes);
+app.use('/api/auth',  authRoutes);
+app.use('/api',       messageRoutes);
+app.use('/api',       reviewRoutes);
+app.use('/api/admin', adminRoutes);
 
-// GET /api/users  — public list of all student profiles for search & dashboard
+// GET /api/users
 app.get('/api/users', async (req, res) => {
   try {
     const users = await User
@@ -98,12 +96,11 @@ app.get('/api/skills', async (req, res) => {
   }
 });
 
-// POST /api/skills  — requires auth; owner taken from the JWT, not the request body
+// POST /api/skills
 app.post('/api/skills', authMiddleware, async (req, res) => {
   try {
     const { title, description, category } = req.body;
-    const owner = req.user.id;
-    const newSkill = new Skill({ title, description, category, owner });
+    const newSkill = new Skill({ title, description, category, owner: req.user.id });
     await newSkill.save();
     res.status(201).json(newSkill);
   } catch (err) {
@@ -111,7 +108,7 @@ app.post('/api/skills', authMiddleware, async (req, res) => {
   }
 });
 
-// DELETE /api/skills/:id  — requires auth and ownership
+// DELETE /api/skills/:id
 app.delete('/api/skills/:id', authMiddleware, async (req, res) => {
   try {
     const skill = await Skill.findById(req.params.id);
