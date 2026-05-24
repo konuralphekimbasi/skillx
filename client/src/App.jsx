@@ -108,12 +108,24 @@ export default function App() {
       setActiveConvId((prev) => (String(prev) === convId ? null : prev));
     }
 
+    function handleMeetingStatusUpdated({ msgId, status, conversationId }) {
+      const convId = String(conversationId);
+      setMessages((prev) => ({
+        ...prev,
+        [convId]: (prev[convId] ?? []).map((m) =>
+          String(m.id ?? m._id) === String(msgId) ? { ...m, meetingStatus: status } : m
+        ),
+      }));
+    }
+
     s.on('new-message', handleNewMessage);
     s.on('conversation-deleted', handleConversationDeleted);
+    s.on('meeting-status-updated', handleMeetingStatusUpdated);
 
     return () => {
       s.off('new-message', handleNewMessage);
       s.off('conversation-deleted', handleConversationDeleted);
+      s.off('meeting-status-updated', handleMeetingStatusUpdated);
       s.disconnect();
       socketRef.current = null;
     };
@@ -259,7 +271,7 @@ export default function App() {
     }
   };
 
-  const handleSendMessage = async (convId, text) => {
+  const handleSendMessage = async (convId, text, opts = {}) => {
     const userId = user?._id ?? user?.id;
     const newMsg = {
       id       : Date.now(),
@@ -267,11 +279,13 @@ export default function App() {
       senderId : userId,
       text,
       time     : new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      ...opts,
     };
 
+    const preview = opts.type === 'meeting_proposal' ? '📅 Meeting Proposal' : text;
     setMessages((prev) => ({ ...prev, [convId]: [...(prev[convId] ?? []), newMsg] }));
     setConversations((prev) =>
-      prev.map((c) => c.id === convId ? { ...c, lastMessage: text, time: 'Just now', unread: false } : c)
+      prev.map((c) => c.id === convId ? { ...c, lastMessage: preview, time: 'Just now', unread: false } : c)
     );
 
     try {
@@ -279,6 +293,7 @@ export default function App() {
         conversationId : convId,
         senderId       : userId,
         text,
+        ...opts,
       });
 
       if (String(convId).startsWith('temp_') && saved.conversationId) {
@@ -296,6 +311,20 @@ export default function App() {
       }
     } catch (err) {
       console.error('handleSendMessage persist:', err.message);
+    }
+  };
+
+  const handleUpdateMeetingStatus = async (msgId, convId, status) => {
+    setMessages((prev) => ({
+      ...prev,
+      [convId]: (prev[convId] ?? []).map((m) =>
+        String(m.id ?? m._id) === String(msgId) ? { ...m, meetingStatus: status } : m
+      ),
+    }));
+    try {
+      await api.patch(`/api/messages/${msgId}/status`, { status });
+    } catch (err) {
+      console.error('handleUpdateMeetingStatus:', err.message);
     }
   };
 
@@ -411,6 +440,7 @@ export default function App() {
             onViewProfile={handleViewProfile}
             onFetchMessages={fetchMessages}
             onDeleteConversation={handleDeleteConversation}
+            onUpdateMeetingStatus={handleUpdateMeetingStatus}
           />
         );
 

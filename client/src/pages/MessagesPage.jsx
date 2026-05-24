@@ -1,31 +1,13 @@
-// src/pages/MessagesPage.jsx
 import { useState, useEffect, useRef } from 'react';
 import Avatar from '../components/Avatar';
 
-// ── AKILLI BAŞ HARF BULUCU ──
 function getInitials(name) {
   if (!name) return 'U';
   const parts = name.trim().split(/\s+/);
-  if (parts.length > 1) {
-    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-  }
+  if (parts.length > 1) return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
   return parts[0].substring(0, 2).toUpperCase();
 }
 
-/**
- * MessagesPage
- *
- * Props:
- * conversations    – [{ id, userId, lastMessage, time, unread, peerUser? }]
- * messages         – { [convId]: Message[] }
- * users            – full user list for resolving userId → user object
- * currentUser      – logged-in user object
- * initialActiveId  – pre-select this conv when the page mounts (Feature 5)
- * onSendMessage    – (convId, text) => void
- * onMarkRead       – (convId) => void          (Feature 4)
- * onViewProfile    – (userObj) => void          (Feature 2)
- * onFetchMessages  – (convId) => void           (Feature 3 — load from DB)
- */
 export default function MessagesPage({
   conversations        = [],
   messages             : messagesProp = {},
@@ -37,29 +19,24 @@ export default function MessagesPage({
   onViewProfile,
   onFetchMessages,
   onDeleteConversation,
+  onUpdateMeetingStatus,
 }) {
   const firstId = initialActiveId ?? conversations[0]?.id ?? null;
-  const [activeId,    setActiveId]    = useState(firstId);
-  const [pendingMsgs, setPendingMsgs] = useState({});
-  const [text,        setText]        = useState('');
+  const [activeId,      setActiveId]      = useState(firstId);
+  const [pendingMsgs,   setPendingMsgs]   = useState({});
+  const [text,          setText]          = useState('');
+  const [showScheduler, setShowScheduler] = useState(false);
+  const [meetingDate,   setMeetingDate]   = useState('');
   const endRef = useRef(null);
 
-  // When App passes a new initialActiveId (e.g. from "Message" button), honour it.
   useEffect(() => {
     if (initialActiveId) setActiveId(initialActiveId);
   }, [initialActiveId]);
 
-  // After a page refresh, conversations load asynchronously. Once they arrive,
-  // auto-select the first one if nothing is already selected so messages are fetched.
   useEffect(() => {
-    if (!activeId && conversations.length > 0) {
-      setActiveId(conversations[0].id);
-    }
+    if (!activeId && conversations.length > 0) setActiveId(conversations[0].id);
   }, [conversations]);
 
-  // When confirmed messages arrive from the parent (DB fetch or socket update),
-  // discard any optimistic pending messages for that conversation — the server
-  // version is now the source of truth.
   useEffect(() => {
     if (!activeId) return;
     setPendingMsgs((prev) => {
@@ -68,23 +45,17 @@ export default function MessagesPage({
     });
   }, [messagesProp]);
 
-  // Auto-scroll to latest message
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messagesProp, pendingMsgs, activeId]);
 
-  // Feature 3 — fetch messages from DB when switching conversation
-  // Feature 4 — mark conversation as read when it becomes active
   useEffect(() => {
     if (!activeId) return;
     onFetchMessages?.(activeId);
     onMarkRead?.(activeId);
   }, [activeId]);
 
-  // ── helpers ────────────────────────────────────────────────────────────────
-
   function resolveUser(conv) {
-    // peerUser is now embedded by the backend; temp_ convs set it via Feature 5
     if (conv.peerUser) return conv.peerUser;
     const peerId = String(conv.userId ?? conv.peerId ?? '');
     if (!peerId) return null;
@@ -97,29 +68,44 @@ export default function MessagesPage({
       id   : `pending_${Date.now()}`,
       from : 'me',
       text : text.trim(),
+      type : 'text',
       time : new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     };
-    setPendingMsgs((prev) => ({
-      ...prev,
-      [activeId]: [...(prev[activeId] ?? []), newMsg],
-    }));
+    setPendingMsgs((prev) => ({ ...prev, [activeId]: [...(prev[activeId] ?? []), newMsg] }));
     onSendMessage?.(activeId, text.trim());
     setText('');
   }
 
+  function handleSendProposal() {
+    if (!meetingDate || activeId === null) return;
+    const newMsg = {
+      id            : `pending_${Date.now()}`,
+      from          : 'me',
+      text          : '',
+      type          : 'meeting_proposal',
+      meetingDate,
+      meetingStatus : 'pending',
+      time          : new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    };
+    setPendingMsgs((prev) => ({ ...prev, [activeId]: [...(prev[activeId] ?? []), newMsg] }));
+    onSendMessage?.(activeId, '', { type: 'meeting_proposal', meetingDate });
+    setMeetingDate('');
+    setShowScheduler(false);
+  }
+
   const activeConv   = conversations.find((c) => c.id === activeId);
   const peer         = activeConv ? resolveUser(activeConv) : null;
-  // Render confirmed messages directly from parent prop (always up-to-date with
-  // socket events) plus any optimistic outbound messages not yet confirmed.
   const chatMessages = [
     ...(messagesProp[activeId] ?? []),
     ...(pendingMsgs[activeId]  ?? []),
   ];
 
+  const myId = String(currentUser?._id ?? currentUser?.id ?? '');
+
   return (
     <div className="messages-view">
 
-      {/* ── Conversation list ── */}
+      {/* Conversation list */}
       <div className="msg-sidebar">
         <div className="msg-sidebar-header">Messages</div>
 
@@ -132,7 +118,6 @@ export default function MessagesPage({
               className={`conversation ${conv.id === activeId ? 'active' : ''}`}
               onClick={() => setActiveId(conv.id)}
             >
-              {/* Feature 2 — avatar in sidebar is clickable */}
               <div
                 onClick={(e) => { e.stopPropagation(); onViewProfile?.(convUser); }}
                 style={{ cursor: 'pointer', flexShrink: 0 }}
@@ -140,14 +125,12 @@ export default function MessagesPage({
               >
                 <Avatar user={{ ...convUser, initials: getInitials(convUser?.name), color: convUser?.avatarColor || 'purple' }} size={40} />
               </div>
-
               <div className="conv-info">
                 <div className="conv-name">{convUser.name}</div>
                 <div className="conv-preview">{conv.lastMessage}</div>
               </div>
               <div className="conv-meta">
                 <div className="conv-time">{conv.time}</div>
-                {/* Feature 4 — unread dot driven by live state */}
                 {conv.unread && <div className="unread-dot" />}
               </div>
             </div>
@@ -163,13 +146,12 @@ export default function MessagesPage({
         )}
       </div>
 
-      {/* ── Chat area ── */}
+      {/* Chat area */}
       {peer ? (
         <div className="chat-area">
 
           {/* Header */}
           <div className="chat-header">
-            {/* Feature 2 — avatar in header is clickable */}
             <div
               onClick={() => onViewProfile?.(peer)}
               style={{ cursor: 'pointer' }}
@@ -179,10 +161,7 @@ export default function MessagesPage({
             </div>
 
             <div>
-              <div
-                style={{ fontWeight: 500, cursor: 'pointer' }}
-                onClick={() => onViewProfile?.(peer)}
-              >
+              <div style={{ fontWeight: 500, cursor: 'pointer' }} onClick={() => onViewProfile?.(peer)}>
                 {peer.name}
               </div>
               <div style={{ fontSize: 12, color: 'var(--text3)' }}>{peer.dept}</div>
@@ -243,8 +222,84 @@ export default function MessagesPage({
               </div>
             )}
             {chatMessages.map((m) => {
-              const isMe   = m.from === 'me' || String(m.senderId) === String(currentUser?._id ?? currentUser?.id);
+              const isMe   = m.from === 'me' || String(m.senderId) === myId;
               const sender = isMe ? currentUser : users.find((u) => String(u._id ?? u.id) === String(m.from ?? m.senderId));
+
+              if (m.type === 'meeting_proposal') {
+                const isPending  = !m.meetingStatus || m.meetingStatus === 'pending';
+                const canRespond = !isMe && isPending && !String(m.id).startsWith('pending_');
+                const dateLabel  = m.meetingDate
+                  ? new Date(m.meetingDate).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+                  : '—';
+
+                return (
+                  <div key={m.id} className={`msg ${isMe ? 'me' : ''}`}>
+                    {!isMe && sender && (
+                      <div
+                        onClick={() => onViewProfile?.(sender)}
+                        style={{ cursor: 'pointer', flexShrink: 0 }}
+                        title={`View ${sender.name}'s profile`}
+                      >
+                        <Avatar user={{ ...sender, initials: getInitials(sender?.name), color: sender?.avatarColor || 'purple' }} size={32} />
+                      </div>
+                    )}
+                    <div>
+                      <div style={{
+                        background    : 'rgba(99,102,241,0.1)',
+                        border        : '1px solid rgba(99,102,241,0.3)',
+                        borderRadius  : 12,
+                        padding       : '12px 16px',
+                        backdropFilter: 'blur(8px)',
+                        minWidth      : 220,
+                        maxWidth      : 320,
+                      }}>
+                        <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text1)', marginBottom: 4 }}>
+                          📅 Meeting Proposal
+                        </div>
+                        <div style={{ fontSize: 12, color: 'var(--text2)', marginBottom: 8 }}>
+                          {dateLabel}
+                        </div>
+                        {m.meetingStatus === 'accepted' && (
+                          <div style={{ fontSize: 11, fontWeight: 600, color: '#22c55e' }}>✅ Accepted</div>
+                        )}
+                        {m.meetingStatus === 'declined' && (
+                          <div style={{ fontSize: 11, fontWeight: 600, color: '#ef4444' }}>❌ Declined</div>
+                        )}
+                        {isPending && !canRespond && (
+                          <div style={{ fontSize: 11, color: '#fbbf24', fontWeight: 600 }}>⏳ Pending</div>
+                        )}
+                        {canRespond && (
+                          <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+                            <button
+                              onClick={() => onUpdateMeetingStatus?.(String(m.id ?? m._id), activeId, 'accepted')}
+                              style={{
+                                padding      : '4px 12px', fontSize: 11, fontWeight: 600,
+                                border       : '1px solid rgba(34,197,94,0.4)', borderRadius: 8,
+                                background   : 'rgba(34,197,94,0.1)', color: '#22c55e',
+                                cursor       : 'pointer', backdropFilter: 'blur(4px)',
+                              }}
+                            >Accept</button>
+                            <button
+                              onClick={() => onUpdateMeetingStatus?.(String(m.id ?? m._id), activeId, 'declined')}
+                              style={{
+                                padding      : '4px 12px', fontSize: 11, fontWeight: 600,
+                                border       : '1px solid rgba(239,68,68,0.4)', borderRadius: 8,
+                                background   : 'rgba(239,68,68,0.08)', color: '#ef4444',
+                                cursor       : 'pointer', backdropFilter: 'blur(4px)',
+                              }}
+                            >Decline</button>
+                          </div>
+                        )}
+                      </div>
+                      <div className="msg-time">
+                        {m.time}
+                        {isMe && <span style={{ marginLeft: 4, color: 'var(--accent2)', fontSize: 10 }} title="Sent">✓</span>}
+                      </div>
+                    </div>
+                  </div>
+                );
+              }
+
               return (
                 <div key={m.id} className={`msg ${isMe ? 'me' : ''}`}>
                   {!isMe && sender && (
@@ -260,9 +315,7 @@ export default function MessagesPage({
                     <div className="msg-bubble">{m.text}</div>
                     <div className="msg-time">
                       {m.time}
-                      {isMe && (
-                        <span style={{ marginLeft: 4, color: 'var(--accent2)', fontSize: 10 }} title="Sent">✓</span>
-                      )}
+                      {isMe && <span style={{ marginLeft: 4, color: 'var(--accent2)', fontSize: 10 }} title="Sent">✓</span>}
                     </div>
                   </div>
                 </div>
@@ -270,6 +323,53 @@ export default function MessagesPage({
             })}
             <div ref={endRef} />
           </div>
+
+          {/* Scheduler panel */}
+          {showScheduler && (
+            <div style={{
+              display      : 'flex',
+              alignItems   : 'center',
+              gap          : 8,
+              padding      : '10px 16px',
+              borderTop    : '1px solid var(--border)',
+              background   : 'rgba(99,102,241,0.05)',
+            }}>
+              <input
+                type="datetime-local"
+                value={meetingDate}
+                onChange={(e) => setMeetingDate(e.target.value)}
+                style={{
+                  flex        : 1,
+                  background  : 'rgba(255,255,255,0.05)',
+                  border      : '1px solid var(--border)',
+                  borderRadius: 8,
+                  padding     : '6px 10px',
+                  fontSize    : 13,
+                  color       : 'var(--text1)',
+                  colorScheme : 'dark',
+                }}
+              />
+              <button
+                onClick={handleSendProposal}
+                disabled={!meetingDate}
+                style={{
+                  padding      : '6px 14px',
+                  fontSize     : 12,
+                  fontWeight   : 600,
+                  border       : '1px solid rgba(99,102,241,0.5)',
+                  borderRadius : 8,
+                  background   : 'rgba(99,102,241,0.15)',
+                  color        : '#818cf8',
+                  cursor       : meetingDate ? 'pointer' : 'not-allowed',
+                  opacity      : meetingDate ? 1 : 0.5,
+                  backdropFilter: 'blur(4px)',
+                  whiteSpace   : 'nowrap',
+                }}
+              >
+                Send Proposal
+              </button>
+            </div>
+          )}
 
           {/* Input */}
           <div className="chat-input-area">
@@ -282,6 +382,33 @@ export default function MessagesPage({
                 if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSend(); }
               }}
             />
+            <button
+              onClick={() => setShowScheduler((v) => !v)}
+              aria-label="Schedule meeting"
+              title="Propose a meeting time"
+              style={{
+                display        : 'flex',
+                alignItems     : 'center',
+                justifyContent : 'center',
+                width          : 40,
+                height         : 40,
+                flexShrink     : 0,
+                border         : `1px solid ${showScheduler ? 'rgba(99,102,241,0.6)' : 'var(--border)'}`,
+                borderRadius   : 10,
+                background     : showScheduler ? 'rgba(99,102,241,0.15)' : 'rgba(255,255,255,0.04)',
+                color          : showScheduler ? '#818cf8' : 'var(--text3)',
+                cursor         : 'pointer',
+                backdropFilter : 'blur(4px)',
+                transition     : 'background 0.15s, border-color 0.15s',
+              }}
+            >
+              <svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+                <line x1="16" y1="2" x2="16" y2="6" />
+                <line x1="8" y1="2" x2="8" y2="6" />
+                <line x1="3" y1="10" x2="21" y2="10" />
+              </svg>
+            </button>
             <button className="send-btn" onClick={handleSend} aria-label="Send message">
               <svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
                 <line x1={22} y1={2} x2={11} y2={13} />

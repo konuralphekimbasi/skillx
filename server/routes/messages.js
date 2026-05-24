@@ -127,11 +127,14 @@ router.get('/messages/:conversationId', authMiddleware, async (req, res) => {
       .lean();
 
     const shaped = msgs.map((m) => ({
-      id       : m._id,
-      from     : m.senderId,
-      senderId : m.senderId,
-      text     : m.text,
-      time     : formatTime(m.createdAt),
+      id            : m._id,
+      from          : m.senderId,
+      senderId      : m.senderId,
+      text          : m.text,
+      type          : m.type ?? 'text',
+      meetingDate   : m.meetingDate,
+      meetingStatus : m.meetingStatus,
+      time          : formatTime(m.createdAt),
     }));
 
     return res.json(shaped);
@@ -144,10 +147,17 @@ router.get('/messages/:conversationId', authMiddleware, async (req, res) => {
 // POST /api/messages
 router.post('/messages', authMiddleware, async (req, res) => {
   try {
-    let { conversationId, senderId, text } = req.body;
-    if (!text?.trim()) {
+    let { conversationId, senderId, text, type, meetingDate } = req.body;
+    const msgType = type === 'meeting_proposal' ? 'meeting_proposal' : 'text';
+
+    if (msgType === 'text' && !text?.trim()) {
       return res.status(400).json({ message: 'Message text is required.' });
     }
+    if (msgType === 'meeting_proposal' && !meetingDate) {
+      return res.status(400).json({ message: 'Meeting date is required.' });
+    }
+
+    const lastMessagePreview = msgType === 'meeting_proposal' ? '📅 Meeting Proposal' : text.trim();
 
     let conv;
     if (String(conversationId).startsWith('temp_')) {
@@ -158,7 +168,7 @@ router.post('/messages', authMiddleware, async (req, res) => {
       if (!conv) {
         conv = await Conversation.create({
           participants  : [senderId, peerId],
-          lastMessage   : text.trim(),
+          lastMessage   : lastMessagePreview,
           lastMessageAt : new Date(),
           unreadBy      : [peerId],
         });
@@ -169,21 +179,30 @@ router.post('/messages', authMiddleware, async (req, res) => {
       if (!conv) return res.status(404).json({ message: 'Conversation not found.' });
     }
 
-    const msg    = await Message.create({ conversationId, senderId, text: text.trim() });
+    const msgData = { conversationId, senderId, text: text?.trim() ?? '', type: msgType };
+    if (msgType === 'meeting_proposal') {
+      msgData.meetingDate   = new Date(meetingDate);
+      msgData.meetingStatus = 'pending';
+    }
+
+    const msg    = await Message.create(msgData);
     const others = conv.participants.filter((p) => String(p) !== String(senderId));
     await Conversation.findByIdAndUpdate(conversationId, {
-      lastMessage   : text.trim(),
+      lastMessage   : lastMessagePreview,
       lastMessageAt : new Date(),
       $addToSet     : { unreadBy: { $each: others } },
     });
 
     const payload = {
-      id             : msg._id,
-      conversationId : conv._id,
-      from           : senderId,
+      id            : msg._id,
+      conversationId: conv._id,
+      from          : senderId,
       senderId,
-      text           : msg.text,
-      time           : formatTime(msg.createdAt),
+      text          : msg.text,
+      type          : msg.type,
+      meetingDate   : msg.meetingDate,
+      meetingStatus : msg.meetingStatus,
+      time          : formatTime(msg.createdAt),
     };
 
     const io          = req.app.get('io');
@@ -198,6 +217,44 @@ router.post('/messages', authMiddleware, async (req, res) => {
     return res.status(201).json(payload);
   } catch (err) {
     console.error('[POST /api/messages]', err);
+    return res.status(500).json({ message: 'Server error.' });
+  }
+});
+
+// PATCH /api/messages/:msgId/status
+router.patch('/messages/:msgId/status', authMiddleware, async (req, res) => {
+  try {
+    const { status } = req.body;
+    if (!['accepted', 'declined'].includes(status)) {
+      return res.status(400).json({ message: 'Status must be accepted or declined.' });
+    }
+
+    const msg = await Message.findById(req.params.msgId);
+    if (!msg) return res.status(404).json({ message: 'Message not found.' });
+    if (msg.type !== 'meeting_proposal') {
+      return res.status(400).json({ message: 'Not a meeting proposal.' });
+    }
+    if (String(msg.senderId) === String(req.user.id)) {
+      return res.status(403).json({ message: 'You cannot respond to your own proposal.' });
+    }
+
+    msg.meetingStatus = status;
+    await msg.save();
+
+    const io          = req.app.get('io');
+    const onlineUsers = req.app.get('onlineUsers');
+    if (io && onlineUsers) {
+      const socketId = onlineUsers.get(String(msg.senderId));
+      if (socketId) io.to(socketId).emit('meeting-status-updated', {
+        msgId          : String(msg._id),
+        status,
+        conversationId : String(msg.conversationId),
+      });
+    }
+
+    return res.json({ id: String(msg._id), meetingStatus: status });
+  } catch (err) {
+    console.error('[PATCH /api/messages/:msgId/status]', err);
     return res.status(500).json({ message: 'Server error.' });
   }
 });
