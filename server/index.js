@@ -26,6 +26,7 @@ app.set('onlineUsers', onlineUsers);
 
 const authMiddleware = require('./middleware/auth');
 const authRoutes     = require('./routes/auth');
+const usersRoutes    = require('./routes/users');
 const messageRoutes  = require('./routes/messages');
 const reviewRoutes   = require('./routes/reviews');
 const adminRoutes    = require('./routes/admin');
@@ -45,6 +46,7 @@ mongoose
 app.get('/', (_req, res) => res.send('SkillX API is running!'));
 
 app.use('/api/auth',  authRoutes);
+app.use('/api',       usersRoutes);   // must precede messageRoutes (/users/matches before /users/:id)
 app.use('/api',       messageRoutes);
 app.use('/api',       reviewRoutes);
 app.use('/api/admin', adminRoutes);

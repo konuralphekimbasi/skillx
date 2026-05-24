@@ -42,6 +42,7 @@ export default function App() {
   const [messages,      setMessages]      = useState({});
   const [activeConvId,  setActiveConvId]  = useState(null);
   const [reviewsMap,    setReviewsMap]    = useState({});
+  const [matchedUsers,  setMatchedUsers]  = useState([]);
   const socketRef = useRef(null);
 
   useEffect(() => {
@@ -71,6 +72,7 @@ export default function App() {
       }
 
       fetchUsers();
+      fetchMatches();
       fetchConversations(userId);
     };
     bootstrap();
@@ -170,6 +172,15 @@ export default function App() {
       console.error('fetchMessages:', err.message);
     }
   }, []);
+
+  const fetchMatches = async () => {
+    try {
+      const { data } = await api.get('/api/users/matches');
+      setMatchedUsers(data);
+    } catch (err) {
+      console.error('fetchMatches:', err.message);
+    }
+  };
 
   const fetchReviews = useCallback(async (userId) => {
     if (!userId) return;
@@ -422,7 +433,7 @@ export default function App() {
 
     switch (page) {
       case 'dashboard':
-        return <Dashboard users={combinedUsers} conversations={conversations} onNavigate={handleNavigate} onMessage={handleMessageUser} onViewProfile={handleViewProfile} />;
+        return <Dashboard users={combinedUsers} conversations={conversations} matchedUsers={matchedUsers} onNavigate={handleNavigate} onMessage={handleMessageUser} onViewProfile={handleViewProfile} />;
 
       case 'search':
         return <SearchPage users={combinedUsers} onMessage={handleMessageUser} onViewProfile={handleViewProfile} />;
@@ -473,7 +484,7 @@ export default function App() {
       }
 
       default:
-        return <Dashboard users={combinedUsers} conversations={conversations} onNavigate={handleNavigate} onMessage={handleMessageUser} onViewProfile={handleViewProfile} />;
+        return <Dashboard users={combinedUsers} conversations={conversations} matchedUsers={matchedUsers} onNavigate={handleNavigate} onMessage={handleMessageUser} onViewProfile={handleViewProfile} />;
     }
   };
 
@@ -578,6 +589,7 @@ export default function App() {
               showToast('Warning: Your account has received an administrative warning. Please follow the community guidelines.');
             }
             fetchUsers();
+            fetchMatches();
             fetchConversations(normalised._id ?? normalised.id);
           }}
         />
