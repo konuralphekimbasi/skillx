@@ -114,7 +114,7 @@ router.get('/users/seed-mocks', async (req, res) => {
           $set        : { name: u.name, dept: u.dept, bio: u.bio, avatarColor: u.avatarColor, skillsTeach: u.skillsTeach, skillsLearn: u.skillsLearn, role: 'student', status: 'active' },
           $setOnInsert: { passwordHash: dummyHash },
         },
-        { upsert: true, new: true, setDefaultsOnInsert: true }
+        { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
       );
       results.push({ email: u.email, id: String(doc._id) });
     }

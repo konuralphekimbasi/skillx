@@ -34,7 +34,7 @@ router.patch('/users/:id/skills', authMiddleware, async (req, res) => {
     const updated = await User.findByIdAndUpdate(
       req.params.id,
       { $set: { skillsTeach, skillsLearn } },
-      { new: true }
+      { returnDocument: 'after' }
     ).select('-passwordHash');
 
     if (!updated) return res.status(404).json({ message: 'User not found.' });
@@ -67,7 +67,7 @@ router.patch('/users/:id/profile', authMiddleware, async (req, res) => {
     const updated = await User.findByIdAndUpdate(
       req.params.id,
       { $set: updateFields },
-      { new: true }
+      { returnDocument: 'after' }
     ).select('-passwordHash');
 
     if (!updated) return res.status(404).json({ message: 'User not found.' });

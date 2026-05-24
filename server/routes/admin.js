@@ -45,7 +45,7 @@ router.patch('/users/:id/status', authMiddleware, adminOnly, async (req, res) =>
     const updated = await User.findByIdAndUpdate(
       req.params.id,
       { $set: { status } },
-      { new: true }
+      { returnDocument: 'after' }
     ).select('-passwordHash');
 
     if (!updated) return res.status(404).json({ message: 'User not found.' });
