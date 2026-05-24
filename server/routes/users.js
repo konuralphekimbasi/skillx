@@ -1,4 +1,5 @@
 const express        = require('express');
+const bcrypt         = require('bcryptjs');
 const User           = require('../models/User');
 const Conversation   = require('../models/Conversation');
 const authMiddleware = require('../middleware/auth');
@@ -58,6 +59,70 @@ router.get('/users/matches', authMiddleware, async (req, res) => {
   } catch (err) {
     console.error('[GET /api/users/matches]', err);
     return res.status(500).json({ message: 'Server error.' });
+  }
+});
+
+// GET /api/users/seed-mocks  — one-time dev seed, remove after use
+router.get('/users/seed-mocks', async (req, res) => {
+  const mockUsers = [
+    {
+      name        : 'Asel Nur',
+      email       : 'asel.n@okan.edu.tr',
+      dept        : 'Computer Engineering',
+      avatarColor : 'purple',
+      bio         : 'CS student passionate about algorithms and music. Happy to trade coding skills for language lessons!',
+      skillsTeach : ['Python', 'Algorithms', 'React'],
+      skillsLearn : ['Spanish', 'Guitar', 'Photography'],
+    },
+    {
+      name        : 'Ceren Yıldız',
+      email       : 'ceren.y@okan.edu.tr',
+      dept        : 'Music',
+      avatarColor : 'amber',
+      bio         : 'Classical pianist and music theory nerd. I can teach piano and harmony in exchange for tech skills.',
+      skillsTeach : ['Piano', 'Music Theory', 'Guitar'],
+      skillsLearn : ['Python', 'Web Design', 'Photoshop'],
+    },
+    {
+      name        : 'Emre Kaya',
+      email       : 'emre.k@okan.edu.tr',
+      dept        : 'Computer Engineering',
+      avatarColor : 'purple',
+      bio         : 'Full-stack dev and language enthusiast. Fluent in Turkish, English, German — looking to learn music.',
+      skillsTeach : ['JavaScript', 'Node.js', 'MongoDB'],
+      skillsLearn : ['Guitar', 'Piano', 'German Lit.'],
+    },
+    {
+      name        : 'Fatma Güneş',
+      email       : 'fatma.g@okan.edu.tr',
+      dept        : 'Languages',
+      avatarColor : 'green',
+      bio         : 'Linguistics student and polyglot. I speak 4 languages and love helping others learn new ones.',
+      skillsTeach : ['French', 'German', 'Turkish Grammar'],
+      skillsLearn : ['Python', 'Web Design', 'Excel'],
+    },
+  ];
+
+  try {
+    const dummyHash = await bcrypt.hash('SeedUser!1', 10);
+    const results   = [];
+
+    for (const u of mockUsers) {
+      const doc = await User.findOneAndUpdate(
+        { email: u.email },
+        {
+          $set        : { name: u.name, dept: u.dept, bio: u.bio, avatarColor: u.avatarColor, skillsTeach: u.skillsTeach, skillsLearn: u.skillsLearn, role: 'student', status: 'active' },
+          $setOnInsert: { passwordHash: dummyHash },
+        },
+        { upsert: true, new: true, setDefaultsOnInsert: true }
+      );
+      results.push({ email: u.email, id: String(doc._id) });
+    }
+
+    return res.json({ seeded: results.length, users: results });
+  } catch (err) {
+    console.error('[GET /api/users/seed-mocks]', err);
+    return res.status(500).json({ message: 'Seed failed.', error: err.message });
   }
 });
 
