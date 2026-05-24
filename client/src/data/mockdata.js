@@ -6,7 +6,7 @@
 export const USERS = [
   // ── Original 6 ──────────────────────────────────────────────────────────
   {
-    id: 1, name: 'Asel Nurlanovna', initials: 'AN',
+    id: 1, name: 'Asel Nur', initials: 'AN',
     dept: 'Computer Engineering', color: 'purple',
     bio: 'CS student passionate about algorithms and music. Happy to trade coding skills for language lessons!',
     rating: 4.8, reviews: 12, sessions: 23, conversationCount: 11,
@@ -153,7 +153,7 @@ export const REVIEWS_DATA = {
 };
 
 export const ADMIN_USERS = [
-  { id: 1,  name: 'Asel Nurlanovna',  email: 'asel.n@okan.edu.tr',    dept: 'Computer Engineering',        sessions: 23, conversationCount: 11, status: 'active'  },
+  { id: 1,  name: 'Asel Nur',          email: 'asel.n@okan.edu.tr',    dept: 'Computer Engineering',        sessions: 23, conversationCount: 11, status: 'active'  },
   { id: 2,  name: 'Birkan Öztürk',    email: 'birkan.o@okan.edu.tr',   dept: 'Electrical Engineering',      sessions: 14, conversationCount:  6, status: 'active'  },
   { id: 3,  name: 'Ceren Yıldız',     email: 'ceren.y@okan.edu.tr',    dept: 'Music',                       sessions: 38, conversationCount: 14, status: 'active'  },
   { id: 4,  name: 'Deniz Arslan',     email: 'deniz.a@okan.edu.tr',    dept: 'Business',                    sessions:  9, conversationCount:  4, status: 'flagged' },
