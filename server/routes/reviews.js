@@ -112,6 +112,18 @@ router.get('/reviews/:userId', authMiddleware, async (req, res) => {
       createdAt    : r.createdAt,
     }));
 
+    if (shaped.length === 0) {
+      const targetUser = await User.findById(req.params.userId).lean();
+      const embedded   = (targetUser?.reviews ?? []).slice().reverse().map((r) => ({
+        _id      : r._id,
+        from     : r.reviewerName,
+        rating   : r.rating,
+        comment  : r.comment,
+        createdAt: r.date,
+      }));
+      return res.json(embedded);
+    }
+
     return res.json(shaped);
   } catch (err) {
     console.error('[GET /api/reviews/:userId]', err);

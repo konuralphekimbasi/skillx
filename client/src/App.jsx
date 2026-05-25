@@ -458,7 +458,7 @@ export default function App() {
       case 'profile': {
         const profileUser    = selectedUser ?? user;
         const profileId      = String(profileUser?._id ?? profileUser?.id ?? '');
-        const profileReviews = reviewsMap[profileId] ?? [];
+        const profileReviews = reviewsMap[profileId] ?? profileUser?.reviews ?? [];
         return (
           <ProfilePage
             user={profileUser}

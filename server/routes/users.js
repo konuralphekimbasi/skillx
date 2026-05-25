@@ -75,6 +75,11 @@ router.get('/users/seed-mocks', async (req, res) => {
       skillsLearn : ['Spanish', 'Guitar', 'Photography'],
       rating      : 4.8,
       reviewCount : 12,
+      reviews     : [
+        { reviewerName: 'Ceren Yıldız',  rating: 5, comment: 'Asel explained React component patterns better than any tutorial I\'ve found. Incredibly patient — our Piano-for-React exchange was the best trade I\'ve made on this platform!', date: new Date('2026-05-02') },
+        { reviewerName: 'Emre Kaya',     rating: 5, comment: 'Hands-down the best Algorithms tutor on campus. She walked me through dynamic programming step-by-step and I finally cracked it. Highly recommend.', date: new Date('2026-04-18') },
+        { reviewerName: 'Fatma Güneş',   rating: 5, comment: 'Traded French lessons for Python help and honestly it was the best decision. Asel has a genuine talent for making tough concepts feel approachable.', date: new Date('2026-04-05') },
+      ],
     },
     {
       name        : 'Ceren Yıldız',
@@ -86,6 +91,11 @@ router.get('/users/seed-mocks', async (req, res) => {
       skillsLearn : ['Python', 'Web Design', 'Photoshop'],
       rating      : 5.0,
       reviewCount : 20,
+      reviews     : [
+        { reviewerName: 'Asel Nur',      rating: 5, comment: 'Ceren is an extraordinary Piano teacher. Within three sessions I was already playing simple pieces. Her patience and structured approach are remarkable.', date: new Date('2026-05-08') },
+        { reviewerName: 'Emre Kaya',     rating: 5, comment: 'Traded Node.js lessons for Guitar — absolutely worth it. Ceren breaks down music theory in a way that finally makes sense to a non-musician like me.', date: new Date('2026-04-25') },
+        { reviewerName: 'Birkan Öztürk', rating: 5, comment: 'Best skill exchange I\'ve had so far. Ceren taught me the basics of Music Theory and I\'m already writing my own simple melodies.', date: new Date('2026-04-12') },
+      ],
     },
     {
       name        : 'Emre Kaya',
@@ -97,6 +107,11 @@ router.get('/users/seed-mocks', async (req, res) => {
       skillsLearn : ['Guitar', 'Piano', 'German Lit.'],
       rating      : 4.7,
       reviewCount : 15,
+      reviews     : [
+        { reviewerName: 'Asel Nur',      rating: 5, comment: 'Emre is an exceptional Node.js mentor. He guided me through building my first REST API from scratch — clear, methodical, and genuinely enthusiastic about teaching.', date: new Date('2026-05-12') },
+        { reviewerName: 'Ceren Yıldız',  rating: 5, comment: 'Trading Piano lessons for JavaScript was my best idea this semester. Emre is incredibly knowledgeable and always patient with my follow-up questions.', date: new Date('2026-04-28') },
+        { reviewerName: 'Fatma Güneş',   rating: 4, comment: 'Emre helped me understand MongoDB for a university project. Explained the concepts well and shared loads of useful resources. Highly recommend!', date: new Date('2026-04-10') },
+      ],
     },
     {
       name        : 'Fatma Güneş',
@@ -108,6 +123,11 @@ router.get('/users/seed-mocks', async (req, res) => {
       skillsLearn : ['Python', 'Web Design', 'Excel'],
       rating      : 4.9,
       reviewCount : 18,
+      reviews     : [
+        { reviewerName: 'Ceren Yıldız',  rating: 5, comment: 'Fatma is an incredible language teacher. My French pronunciation improved dramatically after just four sessions. She is endlessly patient and encouraging.', date: new Date('2026-05-15') },
+        { reviewerName: 'Asel Nur',      rating: 5, comment: 'I traded Python lessons for German and it was one of the best experiences on this platform. Fatma tailors every lesson to your level and learning style.', date: new Date('2026-04-30') },
+        { reviewerName: 'Emre Kaya',     rating: 5, comment: 'Fatma helped me understand Turkish grammar nuances that had confused me for years. Her structured approach and passion for languages is truly inspiring.', date: new Date('2026-04-16') },
+      ],
     },
   ];
 
@@ -119,7 +139,7 @@ router.get('/users/seed-mocks', async (req, res) => {
       const doc = await User.findOneAndUpdate(
         { email: u.email },
         {
-          $set        : { name: u.name, dept: u.dept, bio: u.bio, avatarColor: u.avatarColor, skillsTeach: u.skillsTeach, skillsLearn: u.skillsLearn, rating: u.rating, reviewCount: u.reviewCount, role: 'student', status: 'active' },
+          $set        : { name: u.name, dept: u.dept, bio: u.bio, avatarColor: u.avatarColor, skillsTeach: u.skillsTeach, skillsLearn: u.skillsLearn, rating: u.rating, reviewCount: u.reviewCount, reviews: u.reviews, role: 'student', status: 'active' },
           $setOnInsert: { passwordHash: dummyHash },
         },
         { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }

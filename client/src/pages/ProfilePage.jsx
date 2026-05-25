@@ -444,15 +444,59 @@ export default function ProfilePage({
               </div>
             </div>
           ) : (
-            reviews.map((r, i) => (
-              <div key={r._id ?? i} className="review-card">
-                <div className="review-header">
-                  <span className="review-name">{r.from ?? r.reviewerName ?? 'A peer'}</span>
-                  <StarRating rating={r.rating} size={11} />
-                </div>
-                <div className="review-text">{r.comment ?? r.text}</div>
-              </div>
-            ))
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10, maxHeight: 480, overflowY: 'auto', paddingRight: 2 }}>
+              {reviews.map((r, i) => {
+                const reviewerInitial = (r.from ?? r.reviewerName ?? 'A').charAt(0).toUpperCase();
+                const dateStr = (r.createdAt ?? r.date)
+                  ? new Date(r.createdAt ?? r.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+                  : null;
+                return (
+                  <div
+                    key={r._id ?? i}
+                    style={{
+                      background    : 'rgba(255,255,255,0.03)',
+                      border        : '1px solid var(--border)',
+                      borderRadius  : 'var(--radius-sm)',
+                      padding       : '14px 16px',
+                      backdropFilter: 'blur(8px)',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+                        <div style={{
+                          width          : 30,
+                          height         : 30,
+                          borderRadius   : '50%',
+                          background     : 'var(--accent-bg2)',
+                          color          : 'var(--accent2)',
+                          display        : 'flex',
+                          alignItems     : 'center',
+                          justifyContent : 'center',
+                          fontSize       : 12,
+                          fontWeight     : 700,
+                          flexShrink     : 0,
+                          border         : '1px solid rgba(124,110,245,0.25)',
+                        }}>
+                          {reviewerInitial}
+                        </div>
+                        <span style={{ fontWeight: 600, fontSize: 13, color: 'var(--text1)' }}>
+                          {r.from ?? r.reviewerName ?? 'A peer'}
+                        </span>
+                      </div>
+                      <StarRating rating={r.rating} size={11} />
+                    </div>
+                    <p style={{ margin: 0, fontSize: 13, color: 'var(--text2)', lineHeight: 1.6, fontStyle: 'italic' }}>
+                      "{r.comment ?? r.text}"
+                    </p>
+                    {dateStr && (
+                      <div style={{ fontSize: 11, color: 'var(--text3)', marginTop: 8 }}>
+                        {dateStr}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           )}
         </div>
       </div>
