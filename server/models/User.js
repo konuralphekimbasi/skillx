@@ -8,6 +8,7 @@ const UserSchema = new mongoose.Schema(
     skillsTeach  : { type: [String], default: [] },
     skillsLearn  : { type: [String], default: [] },
     rating       : { type: Number,   default: 0 },
+    reviewCount  : { type: Number,   default: 0 },
     sessions     : { type: Number,   default: 0 },
     bio          : { type: String,   default: '' },
     dept         : { type: String,   default: '' },
