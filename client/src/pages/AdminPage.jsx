@@ -10,7 +10,6 @@ const STATUS_STYLES = {
 
 export default function AdminPage({
   users: usersProp = [],
-  allUsers = [],
   onUpdateStatus,
   onToast,
 }) {
@@ -86,9 +85,9 @@ export default function AdminPage({
           <tbody>
             {visibleUsers.map((u) => {
               const isDeactivated = u.status === 'deactivated';
-              const fullUser = allUsers.find((x) => x.id === u.id) ?? {
-                initials: u.name.split(' ').map((n) => n[0]).join('').slice(0, 2),
-                color: 'purple',
+              const fullUser = {
+                initials: u.initials ?? u.name.split(' ').map((n) => n[0]).join('').slice(0, 2),
+                color   : u.color ?? u.avatarColor ?? 'purple',
               };
               return (
                 <tr key={u.id} style={isDeactivated ? { opacity: 0.45, filter: 'grayscale(0.5)' } : {}}>

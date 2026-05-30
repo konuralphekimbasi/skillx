@@ -270,6 +270,11 @@ export default function App() {
   };
 
   const handleUpdateUserStatus = async (userId, newStatus) => {
+    const isDbUser = /^[a-f\d]{24}$/i.test(String(userId));
+    if (!isDbUser) {
+      showToast('This user exists only in mock data — re-run /api/users/seed-mocks to manage their status.');
+      return;
+    }
     try {
       await api.patch(`/api/admin/users/${userId}/status`, { status: newStatus });
       setDbUsers((prev) =>
@@ -277,8 +282,9 @@ export default function App() {
       );
       showToast(`User status set to "${newStatus}".`);
     } catch (err) {
-      console.error('handleUpdateUserStatus:', err.message);
-      showToast('Could not update status — try again.');
+      const detail = err.response?.data?.message ?? err.message;
+      console.error('[handleUpdateUserStatus]', userId, detail);
+      showToast(`Status update failed: ${detail}`);
     }
   };
 
@@ -480,7 +486,7 @@ export default function App() {
           ...dbUsers,
           ...ADMIN_USERS.filter((u) => !dbEmails.has((u.email ?? '').toLowerCase())),
         ];
-        return <AdminPage users={mergedAdminUsers} allUsers={[...dbUsers, ...USERS]} onUpdateStatus={handleUpdateUserStatus} onToast={showToast} />;
+        return <AdminPage users={mergedAdminUsers} onUpdateStatus={handleUpdateUserStatus} onToast={showToast} />;
       }
 
       default:
