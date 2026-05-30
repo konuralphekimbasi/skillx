@@ -259,7 +259,17 @@ export default function App() {
     const reviewerId = user?._id ?? user?.id;
     try {
       const { data } = await api.post('/api/reviews', { reviewerId, targetUserId, rating, comment });
-      await fetchReviews(targetUserId);
+      const newEntry = {
+        _id      : data.review?._id ?? Date.now(),
+        from     : user?.name ?? 'A peer',
+        rating,
+        comment,
+        createdAt: new Date().toISOString(),
+      };
+      setReviewsMap((prev) => ({
+        ...prev,
+        [String(targetUserId)]: [...(prev[String(targetUserId)] ?? []), newEntry],
+      }));
       showToast('Review submitted!');
       return data;
     } catch (err) {

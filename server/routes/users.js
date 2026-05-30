@@ -140,14 +140,24 @@ router.get('/users/seed-mocks', async (req, res) => {
     const results   = [];
 
     for (const u of mockUsers) {
+      // Profile fields are always refreshed; reviews are NOT in $set — handled below.
       const doc = await User.findOneAndUpdate(
         { email: u.email },
         {
-          $set        : { name: u.name, dept: u.dept, bio: u.bio, avatarColor: u.avatarColor, skillsTeach: u.skillsTeach, skillsLearn: u.skillsLearn, rating: u.rating, reviewCount: u.reviewCount, conversationCount: u.conversationCount, reviews: u.reviews, role: 'student', status: 'active' },
+          $set        : { name: u.name, dept: u.dept, bio: u.bio, avatarColor: u.avatarColor, skillsTeach: u.skillsTeach, skillsLearn: u.skillsLearn, rating: u.rating, reviewCount: u.reviewCount, conversationCount: u.conversationCount, role: 'student', status: 'active' },
           $setOnInsert: { passwordHash: dummyHash },
         },
         { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
       );
+
+      // Only write seed reviews when the array is completely empty (first seed).
+      // $exists: false on the first element means the array is missing or has length 0.
+      // This guarantees real user-submitted reviews are never overwritten on re-seed.
+      await User.updateOne(
+        { email: u.email, 'reviews.0': { $exists: false } },
+        { $set: { reviews: u.reviews } }
+      );
+
       results.push({ email: u.email, id: String(doc._id) });
     }
 
@@ -155,6 +165,21 @@ router.get('/users/seed-mocks', async (req, res) => {
   } catch (err) {
     console.error('[GET /api/users/seed-mocks]', err);
     return res.status(500).json({ message: 'Seed failed.', error: err.message });
+  }
+});
+
+// GET /api/users/init-reviews  — safe one-time migration: initialises missing reviews field
+// Uses $exists so it NEVER touches users who already have reviews data.
+router.get('/users/init-reviews', async (req, res) => {
+  try {
+    const result = await User.updateMany(
+      { reviews: { $exists: false } },
+      { $set: { reviews: [] } }
+    );
+    return res.json({ matched: result.matchedCount, modified: result.modifiedCount });
+  } catch (err) {
+    console.error('[GET /api/users/init-reviews]', err);
+    return res.status(500).json({ message: 'Migration failed.', error: err.message });
   }
 });
 

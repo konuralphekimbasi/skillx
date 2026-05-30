@@ -12,6 +12,7 @@ const UserSchema = new mongoose.Schema(
     conversationCount : { type: Number,   default: 0 },
     reviews      : [{
       reviewerName : { type: String, required: true },
+      reviewerId   : { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
       rating       : { type: Number, required: true, min: 1, max: 5 },
       comment      : { type: String, required: true },
       date         : { type: Date,   default: Date.now },

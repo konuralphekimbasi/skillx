@@ -61,13 +61,25 @@ router.post('/reviews', authMiddleware, async (req, res) => {
       throw err;
     }
 
-    // REQ-19: Recalculate average rating across all reviews for this target
+    // Push new review into User.reviews — store reviewerId so GET can expose it for duplicate detection
+    const reviewer = await User.findById(reviewerId).select('name').lean();
+    await User.findByIdAndUpdate(targetUserId, {
+      $push: { reviews: {
+        reviewerName : reviewer?.name ?? 'A peer',
+        reviewerId   : new mongoose.Types.ObjectId(String(reviewerId)),
+        rating       : Number(rating),
+        comment      : comment.trim(),
+        date         : new Date(),
+      }},
+    });
+
+    // REQ-19: Recalculate average rating; also sync reviewCount to actual Review collection size
     const allReviews = await Review.find({ targetUserId });
     const average    = allReviews.reduce((sum, r) => sum + r.rating, 0) / allReviews.length;
-    const rounded    = Math.round(average * 10) / 10;   // e.g. 4.3, not 4.333...
+    const rounded    = Math.round(average * 10) / 10;
 
     // BR-3: Auto-flag users whose average drops below 2.0 after ≥5 reviews
-    const updatePayload = { rating: rounded };
+    const updatePayload = { rating: rounded, reviewCount: allReviews.length };
     if (rounded < 2.0 && allReviews.length >= 5) {
       updatePayload.status = 'flagged';
     }
@@ -91,40 +103,43 @@ router.post('/reviews', authMiddleware, async (req, res) => {
 router.get('/reviews/:userId', authMiddleware, async (req, res) => {
   try {
     if (!mongoose.Types.ObjectId.isValid(req.params.userId)) {
-      // Mock data users (from mockData.js) have numeric IDs, not ObjectIds.
-      // Return an empty array gracefully instead of crashing.
       return res.json([]);
     }
 
-    const reviews = await Review
+    // Real submitted reviews — authoritative source, includes reviewerId for duplicate detection
+    const realDocs   = await Review
       .find({ targetUserId: req.params.userId })
       .sort({ createdAt: -1 })
-      .populate('reviewerId', 'name')   // pull in reviewer's name only
+      .populate('reviewerId', 'name')
       .lean();
 
-    // Shape for the frontend
-    const shaped = reviews.map((r) => ({
-      _id          : r._id,
-      reviewerId   : r.reviewerId?._id ?? r.reviewerId,
-      from         : r.reviewerId?.name ?? 'A peer',
-      rating       : r.rating,
-      comment      : r.comment,
-      createdAt    : r.createdAt,
+    const realShaped = realDocs.map((r) => ({
+      _id        : r._id,
+      reviewerId : r.reviewerId?._id ?? r.reviewerId,
+      from       : r.reviewerId?.name ?? 'A peer',
+      rating     : r.rating,
+      comment    : r.comment,
+      createdAt  : r.createdAt,
     }));
 
-    if (shaped.length === 0) {
-      const targetUser = await User.findById(req.params.userId).lean();
-      const embedded   = (targetUser?.reviews ?? []).slice().reverse().map((r) => ({
+    // Seeded/embedded reviews — supplement only; skip any whose reviewer already has a real entry
+    const targetUser = await User.findById(req.params.userId).lean();
+    const realNames  = new Set(realShaped.map((r) => (r.from ?? '').toLowerCase()));
+    const seedShaped = (targetUser?.reviews ?? [])
+      .filter((r) => !r.reviewerId && !realNames.has((r.reviewerName ?? '').toLowerCase()))
+      .reverse()
+      .map((r) => ({
         _id      : r._id,
         from     : r.reviewerName,
         rating   : r.rating,
         comment  : r.comment,
         createdAt: r.date,
       }));
-      return res.json(embedded);
-    }
 
-    return res.json(shaped);
+    const combined = [...realShaped, ...seedShaped]
+      .sort((a, b) => new Date(b.createdAt ?? 0) - new Date(a.createdAt ?? 0));
+
+    return res.json(combined);
   } catch (err) {
     console.error('[GET /api/reviews/:userId]', err);
     return res.status(500).json({ message: 'Server error.' });
