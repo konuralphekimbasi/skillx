@@ -7,8 +7,9 @@ const UserSchema = new mongoose.Schema(
     passwordHash : { type: String,   required: true },
     skillsTeach  : { type: [String], default: [] },
     skillsLearn  : { type: [String], default: [] },
-    rating       : { type: Number,   default: 0 },
-    reviewCount  : { type: Number,   default: 0 },
+    rating            : { type: Number,   default: 0 },
+    reviewCount       : { type: Number,   default: 0 },
+    conversationCount : { type: Number,   default: 0 },
     reviews      : [{
       reviewerName : { type: String, required: true },
       rating       : { type: Number, required: true, min: 1, max: 5 },

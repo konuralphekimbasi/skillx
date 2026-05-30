@@ -60,7 +60,8 @@ app.get('/api/users', async (req, res) => {
       .lean();
 
     const shaped = await Promise.all(users.map(async (u) => {
-      const conversationCount = await Conversation.countDocuments({ participants: u._id });
+      const realCount       = await Conversation.countDocuments({ participants: u._id });
+      const conversationCount = Math.max(realCount, u.conversationCount ?? 0);
       return {
         _id               : u._id,
         id                : String(u._id),
