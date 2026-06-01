@@ -1,10 +1,6 @@
-// server/routes/reviews.js
-//
-// Mounted in index.js as:  app.use('/api', reviewRoutes)
-//
-// Resolved public URLs:
-//   POST /api/reviews              – submit a review, recalculate target's rating
-//   GET  /api/reviews/:userId      – fetch all reviews for a user (with reviewer name)
+// Review submission and retrieval.
+// POST enforces one-review-per-pair via a unique index and recalculates the target's average rating and reviewCount.
+// GET merges the Review collection (real submissions) with User.reviews (seeded data), deduplicated by reviewer name.
 
 const express        = require('express');
 const mongoose       = require('mongoose');
@@ -14,16 +10,8 @@ const authMiddleware = require('../middleware/auth');
 
 const router = express.Router();
 
-// ─────────────────────────────────────────────────────────────────────────────
-// POST /api/reviews
-// Body: { reviewerId, targetUserId, rating (1-5), comment }
-//
-// Rules enforced:
-//   • REQ-18: reviewerId !== targetUserId (no self-reviews)
-//   • One review per (reviewer, target) pair — enforced by unique index on model
-//   • REQ-19: After saving, recalculate the target's average rating and write
-//             it back to User.rating via findByIdAndUpdate
-// ─────────────────────────────────────────────────────────────────────────────
+// Blocks self-reviews and duplicates, pushes the review into User.reviews with reviewerId,
+// then recalculates and persists the target's average rating and reviewCount.
 router.post('/reviews', authMiddleware, async (req, res) => {
   try {
     const { reviewerId, targetUserId, rating, comment } = req.body;
@@ -95,11 +83,8 @@ router.post('/reviews', authMiddleware, async (req, res) => {
   }
 });
 
-// ─────────────────────────────────────────────────────────────────────────────
-// GET /api/reviews/:userId
-// Returns all reviews for a target user, newest first.
-// Populates reviewerName so the frontend can display it without a second call.
-// ─────────────────────────────────────────────────────────────────────────────
+// Returns real submitted reviews (with reviewerId for frontend duplicate detection) merged with
+// seeded embedded reviews, sorted newest-first. Gracefully returns [] for non-ObjectId IDs.
 router.get('/reviews/:userId', authMiddleware, async (req, res) => {
   try {
     if (!mongoose.Types.ObjectId.isValid(req.params.userId)) {

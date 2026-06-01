@@ -1,3 +1,4 @@
+// Mongoose schema for platform users — covers profile, skills, ratings, reviews, and moderation status.
 const mongoose = require('mongoose');
 
 const UserSchema = new mongoose.Schema(
@@ -5,11 +6,12 @@ const UserSchema = new mongoose.Schema(
     name         : { type: String,   required: true, trim: true },
     email        : { type: String,   required: true, unique: true, lowercase: true, trim: true },
     passwordHash : { type: String,   required: true },
-    skillsTeach  : { type: [String], default: [] },
-    skillsLearn  : { type: [String], default: [] },
+    skillsTeach  : { type: [String], default: [] }, // skills the user can teach
+    skillsLearn  : { type: [String], default: [] }, // skills the user wants to learn
     rating            : { type: Number,   default: 0 },
     reviewCount       : { type: Number,   default: 0 },
     conversationCount : { type: Number,   default: 0 },
+    // Embedded reviews — seeded entries use reviewerName; real submissions also carry reviewerId for duplicate detection.
     reviews      : [{
       reviewerName : { type: String, required: true },
       reviewerId   : { type: mongoose.Schema.Types.ObjectId, ref: 'User' },

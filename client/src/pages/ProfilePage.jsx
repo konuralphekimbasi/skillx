@@ -1,21 +1,6 @@
-// src/pages/ProfilePage.jsx
+// User profile page — editable for own profile, read-only peer view with a review submission form.
 import { useState, useEffect } from 'react';
 import StarRating from '../components/StarRating';
-
-/**
- * ProfilePage
- *
- * Props:
- *   user          – user object to display (own or peer)
- *   isOwnProfile  – true = editable, false = read-only peer view
- *   reviews       – [{ _id, reviewerId, from, rating, comment }] fetched by App
- *   currentUserId – logged-in user's id string (used to block self-review)
- *   onToast       – (msg) => void
- *   onSave        – async ({ teach, learn }) => void   skills PATCH
- *   onSaveProfile – async ({ bio, dept })   => void   profile PATCH  [Task 2]
- *   onSubmitReview– async ({ targetUserId, rating, comment }) => void  [Task 3]
- *   onBack        – () => void | null
- */
 export default function ProfilePage({
   user,
   isOwnProfile   = true,
@@ -33,17 +18,17 @@ export default function ProfilePage({
   const [mode,     setMode]     = useState('teach');
   const [saving,   setSaving]   = useState(false);
 
-  // ── Task 2: Edit Profile state ────────────────────────────────────────────
+  // Edit Profile state ────────────────────────────────────────────
   const [editingProfile, setEditingProfile] = useState(false);
   const [profileForm,    setProfileForm]    = useState({ bio: '', dept: '', avatarColor: 'purple' });
   const [savingProfile,  setSavingProfile]  = useState(false);
 
-  // ── Task 3: Review state ──────────────────────────────────────────────────
+  // Review state ──────────────────────────────────────────────────
   const [reviewRating,   setReviewRating]   = useState(0);
   const [reviewComment,  setReviewComment]  = useState('');
   const [hoveredStar,    setHoveredStar]    = useState(0);
   const [submittingReview, setSubmittingReview] = useState(false);
-  // Has this user already reviewed this profile? Derived from reviews array.
+  // True if the current user's reviewerId appears in the fetched reviews — hides the review form if so.
   const alreadyReviewed = reviews.some(
     (r) => String(r.reviewerId) === String(currentUserId)
   );
@@ -102,7 +87,7 @@ export default function ProfilePage({
     }
   }
 
-  // ── Task 3: Review handler ────────────────────────────────────────────────
+  // ── Review handler ────────────────────────────────────────────────
   async function submitReview() {
     if (reviewRating === 0) { onToast?.('Please select a star rating.'); return; }
     if (!reviewComment.trim()) { onToast?.('Please write a comment.'); return; }

@@ -1,9 +1,11 @@
+// Admin-only routes for user management and moderation.
 const express        = require('express');
 const User           = require('../models/User');
 const authMiddleware = require('../middleware/auth');
 
 const router = express.Router();
 
+// Middleware guard — rejects non-admin requests with 403 before any handler runs.
 function adminOnly(req, res, next) {
   if (req.user?.role !== 'admin') {
     return res.status(403).json({ message: 'Admin access required.' });
@@ -11,7 +13,7 @@ function adminOnly(req, res, next) {
   next();
 }
 
-// GET /api/admin/users
+// Returns all users sorted by creation date, shaped for the admin table.
 router.get('/users', authMiddleware, adminOnly, async (req, res) => {
   try {
     const users = await User.find({}, '-passwordHash').sort({ createdAt: -1 });
@@ -33,7 +35,8 @@ router.get('/users', authMiddleware, adminOnly, async (req, res) => {
   }
 });
 
-// PATCH /api/admin/users/:id/status
+// Updates a user's moderation status (active / warning / flagged / deactivated).
+// Only accepts a validated enum value; rejects unknown statuses with 400.
 router.patch('/users/:id/status', authMiddleware, adminOnly, async (req, res) => {
   try {
     const { status } = req.body;

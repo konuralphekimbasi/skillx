@@ -1,3 +1,4 @@
+// Root application component — owns all shared state, API calls, socket connection, and page routing.
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { io as socketIO } from 'socket.io-client';
 import axios from 'axios';
@@ -173,6 +174,7 @@ export default function App() {
     }
   }, []);
 
+  // Fetches the top 5 skill-matched peers for the logged-in user.
   const fetchMatches = async () => {
     try {
       const { data } = await api.get('/api/users/matches');
@@ -182,6 +184,7 @@ export default function App() {
     }
   };
 
+  // Loads reviews for a given user and stores them in reviewsMap keyed by userId.
   const fetchReviews = useCallback(async (userId) => {
     if (!userId) return;
     try {
@@ -255,6 +258,7 @@ export default function App() {
     }
   };
 
+  // Posts a new review and appends it optimistically to reviewsMap without a refetch.
   const handleSubmitReview = async ({ targetUserId, rating, comment }) => {
     const reviewerId = user?._id ?? user?.id;
     try {
@@ -279,6 +283,7 @@ export default function App() {
     }
   };
 
+  // Guards against non-ObjectId mock user IDs before sending the PATCH request to the admin route.
   const handleUpdateUserStatus = async (userId, newStatus) => {
     const isDbUser = /^[a-f\d]{24}$/i.test(String(userId));
     if (!isDbUser) {
@@ -376,6 +381,7 @@ export default function App() {
     }
   };
 
+  // Opens an existing conversation or creates a temporary one prefixed with 'temp_' until the first message is sent.
   const handleMessageUser = (peerUser) => {
     const peerId = peerUser._id ?? peerUser.id;
     let conv = conversations.find((c) =>

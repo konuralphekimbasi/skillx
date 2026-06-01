@@ -1,3 +1,4 @@
+// Two-panel messaging UI — conversation list on the left, real-time chat and meeting scheduler on the right.
 import { useState, useEffect, useRef } from 'react';
 import Avatar from '../components/Avatar';
 
@@ -23,6 +24,7 @@ export default function MessagesPage({
 }) {
   const firstId = initialActiveId ?? conversations[0]?.id ?? null;
   const [activeId,      setActiveId]      = useState(firstId);
+  // pendingMsgs holds optimistically rendered messages until the server response arrives and replaces them.
   const [pendingMsgs,   setPendingMsgs]   = useState({});
   const [text,          setText]          = useState('');
   const [showScheduler, setShowScheduler] = useState(false);
@@ -76,6 +78,7 @@ export default function MessagesPage({
     setText('');
   }
 
+  // Sends a meeting_proposal message type with the selected datetime; receiver sees Accept/Decline buttons.
   function handleSendProposal() {
     if (!meetingDate || activeId === null) return;
     const newMsg = {

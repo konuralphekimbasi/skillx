@@ -1,3 +1,4 @@
+// Dashboard — summary stats, smart match, and recommended peers.
 import { useMemo } from 'react';
 import SkillCard from '../components/SkillCard';
 import Avatar   from '../components/Avatar';
@@ -14,6 +15,7 @@ export default function Dashboard({
   const studentCount  = users.length;
   const exchangeCount = conversations.length;
 
+  // Counts unique skills across all visible users for the 'Skills Listed' stat card.
   const skillCount = useMemo(() => {
     const all = new Set();
     users.forEach((u) => {

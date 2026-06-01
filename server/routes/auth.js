@@ -1,3 +1,4 @@
+// Authentication routes — registration, login, and JWT issuance.
 const express = require('express');
 const bcrypt  = require('bcryptjs');
 const jwt     = require('jsonwebtoken');
@@ -5,6 +6,7 @@ const User    = require('../models/User');
 
 const router = express.Router();
 
+// Signs a 24-hour JWT containing the user's id, email, and role.
 function signToken(user) {
   return jwt.sign(
     { id: user._id, email: user.email, role: user.role },
@@ -13,6 +15,7 @@ function signToken(user) {
   );
 }
 
+// Strips passwordHash before sending user data to the client.
 function safeUser(user) {
   return {
     id          : user._id,
@@ -35,7 +38,7 @@ function safeUser(user) {
   };
 }
 
-// POST /api/auth/register
+// Validates university email domain, hashes password, and creates user. Assigns admin role if email matches ADMIN_EMAIL env var.
 router.post('/register', async (req, res) => {
   try {
     const { name, email, password } = req.body;
@@ -71,7 +74,7 @@ router.post('/register', async (req, res) => {
   }
 });
 
-// POST /api/auth/login
+// Verifies credentials via bcrypt, blocks deactivated accounts, and returns a signed JWT.
 router.post('/login', async (req, res) => {
   try {
     const { email, password } = req.body;

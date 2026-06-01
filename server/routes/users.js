@@ -1,3 +1,4 @@
+// Smart match algorithm and dev seed utilities.
 const express        = require('express');
 const bcrypt         = require('bcryptjs');
 const User           = require('../models/User');
@@ -6,7 +7,8 @@ const authMiddleware = require('../middleware/auth');
 
 const router = express.Router();
 
-// GET /api/users/matches
+// Scores every active peer by bidirectional skill overlap: (theirTeach ∩ myLearn) + (myTeach ∩ theirLearn).
+// Returns the top 5 results sorted by matchScore descending.
 router.get('/users/matches', authMiddleware, async (req, res) => {
   try {
     const me = await User.findById(req.user.id).lean();
@@ -62,7 +64,8 @@ router.get('/users/matches', authMiddleware, async (req, res) => {
   }
 });
 
-// GET /api/users/seed-mocks  — one-time dev seed, remove after use
+// Upserts 4 representative mock users by email. Profile fields are always refreshed;
+// reviews are only written on first seed (guarded by $exists) so real reviews are never overwritten.
 router.get('/users/seed-mocks', async (req, res) => {
   const mockUsers = [
     {
@@ -168,8 +171,8 @@ router.get('/users/seed-mocks', async (req, res) => {
   }
 });
 
-// GET /api/users/init-reviews  — safe one-time migration: initialises missing reviews field
-// Uses $exists so it NEVER touches users who already have reviews data.
+// One-time migration: initialises the reviews field to [] for any user document that predates the schema change.
+// Uses $exists so it never touches users who already have review data.
 router.get('/users/init-reviews', async (req, res) => {
   try {
     const result = await User.updateMany(
